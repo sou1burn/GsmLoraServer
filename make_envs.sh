@@ -1,13 +1,15 @@
 #!/bin/bash
 
+DB_PASSWORD=$(head -c 16 /dev/urandom | od -An -tx1 | tr -d ' \n')
+
 cat > db.env << EOF
 POSTGRES_USER=postgres
-POSTGRES_PASSWORD=secure_password_123
+POSTGRES_PASSWORD=$DB_PASSWORD
 POSTGRES_DB=lora_db
 PORT=9090
 DB_PORT=5433
 DB_USER=postgres
-DB_PASSWORD=secure_password_123
+DB_PASSWORD=$DB_PASSWORD
 DB_NAME=lora_db
 DB_HOST=localhost
 ENV=dev
