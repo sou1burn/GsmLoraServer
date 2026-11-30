@@ -253,6 +253,17 @@ func (s *Server) handleStartMeasurement(ctx context.Context, conn net.Conn, sess
 	}()
 }
 
+var showZone = time.FixedZone("MSK", 3*3600)
+
+
+func displayTime(value string) string {
+	t, err := time.ParseInLocation("2006-01-02 15:04:05.999999999", value, time.UTC)
+	if err != nil {
+		return value
+	}
+	return t.In(showZone).Format("2006-01-02 15:04:05.999999999 -0700 MST")
+}
+
 func (s *Server) HandleGetMeasurementSessions(ctx context.Context, conn net.Conn) {
 	go func() {
 		sessions, err := s.measurementHandler.GetAllSessions(ctx)
@@ -264,10 +275,11 @@ func (s *Server) HandleGetMeasurementSessions(ctx context.Context, conn net.Conn
 		var parts []string
 		for _, session := range sessions {
 			var str string
+			start, end := displayTime(session.StartTime), displayTime(session.EndTime)
 			if session.Bandwidth == 0 || session.Sf == 0 {
-				str = fmt.Sprintf("[%d, %s, %s, %s, %d, -]", session.Id, session.Name, session.StartTime, session.EndTime, session.Count)
+				str = fmt.Sprintf("[%d, %s, %s, %s, %d, -]", session.Id, session.Name, start, end, session.Count)
 			} else {
-				str = fmt.Sprintf("[%d, %s, %s, %s, %d, %f, %f, %f]", session.Id, session.Name, session.StartTime, session.EndTime, session.Count, session.Sf, session.Bandwidth, session.Tx)
+				str = fmt.Sprintf("[%d, %s, %s, %s, %d, %f, %f, %f]", session.Id, session.Name, start, end, session.Count, session.Sf, session.Bandwidth, session.Tx)
 			}
 			parts = append(parts, str)
 		}

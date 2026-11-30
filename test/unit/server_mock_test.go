@@ -169,6 +169,36 @@ func TestHandleGetMeasurementSessions(t *testing.T) {
 	}
 }
 
+func TestHandleGetMeasurementSessions_ShowsTimeInMSK(t *testing.T) {
+	srv, handler, _ := newServerWithMocks(t)
+	conn := newMockConn()
+	sessions := []models.Session{
+		{Id: 1, Name: "s", StartTime: "2023-01-01 09:00:00", EndTime: "2023-01-01 10:30:00", Count: 10},
+		{Id: 2, Name: "old", StartTime: "2025-01-01T10:00:00", Count: 1},
+	}
+	handler.EXPECT().GetAllSessions(gomock.Any()).Times(1).Return(sessions, nil)
+
+	done := make(chan string, 1)
+	handler.EXPECT().SendAllSessions(conn, gomock.Any()).Times(1).
+		DoAndReturn(func(_ net.Conn, data string) error { done <- data; return nil })
+
+	srv.HandleGetMeasurementSessions(context.Background(), conn)
+
+	select {
+	case data := <-done:
+		for _, want := range []string{
+			"[1, s, 2023-01-01 12:00:00 +0300 MSK, 2023-01-01 13:30:00 +0300 MSK, 10, -]",
+			"[2, old, 2025-01-01T10:00:00, , 1, -]",
+		} {
+			if !strings.Contains(data, want) {
+				t.Errorf("в %q нет %q", data, want)
+			}
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("SendAllSessions не вызван за 2 секунды")
+	}
+}
+
 func TestSendDeviceStatus_WireText(t *testing.T) {
 	cases := []struct {
 		device telemetryv1.DeviceKind

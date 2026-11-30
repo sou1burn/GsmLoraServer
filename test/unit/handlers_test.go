@@ -290,7 +290,7 @@ func TestParseSession(t *testing.T) {
 		wantErr bool
 	}{
 		{name: "valid session", input: "ADD_SESSION: [1, session1, 2023-01-01T00:00:00Z, 2023-01-01T01:00:00Z, 10]"},
-		{name: "space-separated time", input: "ADD_SESSION: [1, session1, 2023-01-01 00:00:00, 2023-01-01 01:00:00, 10]"},
+		{name: "time without timezone is rejected", input: "ADD_SESSION: [1, session1, 2023-01-01 00:00:00, 2023-01-01 01:00:00, 10]", wantErr: true},
 		{name: "time with offset", input: "ADD_SESSION: [1, session1, 2023-01-01T03:00:00+03:00, 2023-01-01T01:00:00Z, 10]"},
 		{name: "invalid number of fields", input: "ADD_SESSION: [1, session1, 2023-01-01T00:00:00Z, 2023-01-01T01:00:00Z]", wantErr: true},
 		{name: "non-numeric ID", input: "ADD_SESSION: [abc, session1, 2023-01-01T00:00:00Z, 2023-01-01T01:00:00Z, 10]", wantErr: true},

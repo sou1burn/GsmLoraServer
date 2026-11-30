@@ -223,10 +223,11 @@ func ParseSession(data string) (AddSessionMessage, error) {
 }
 
 func parseSessionTime(value string) (time.Time, error) {
-	if ts, err := time.Parse(time.RFC3339Nano, value); err == nil {
-		return ts.UTC(), nil
+	ts, err := time.Parse(time.RFC3339Nano, value)
+	if err != nil {
+		return time.Time{}, fmt.Errorf("%q: expected RFC3339 with timezone", value)
 	}
-	return time.Parse("2006-01-02 15:04:05", value)
+	return ts.UTC(), nil
 }
 
 func ParseRemoveSessionMessage(message string) (int, error) {
