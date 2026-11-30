@@ -13,7 +13,7 @@ type Message interface {
 }
 
 type MeasurementHandler interface {
-	ProcessPacketData(packet models.Packet) error
+	ProcessPacketData(packet *telemetryv1.Packet) error
 	ProcessInterfaceSettingChange(params *telemetryv1.LoRaParams) error
 	GetAllSessions(ctx context.Context) ([]models.Session, error)
 	SendAllSessions(conn net.Conn, data string) error

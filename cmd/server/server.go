@@ -178,7 +178,7 @@ func (s *Server) HandleConnection(ctx context.Context, conn net.Conn) error {
 				log.Printf("Measurement has not started, skip packet")
 				break
 			}
-			if err := s.measurementHandler.ProcessPacketData(msg.Data); err != nil {
+			if err := s.measurementHandler.ProcessPacketData(msg.Packet); err != nil {
 				log.Printf("Error processing packet: %v", err)
 			}
 		case handlers.SettingsAckMessage:
@@ -255,9 +255,11 @@ func (s *Server) handleStartMeasurement(ctx context.Context, conn net.Conn, sess
 
 var showZone = time.FixedZone("MSK", 3*3600)
 
-
 func displayTime(value string) string {
-	t, err := time.ParseInLocation("2006-01-02 15:04:05.999999999", value, time.UTC)
+	t, err := time.Parse(time.RFC3339Nano, value)
+	if err != nil {
+		t, err = time.ParseInLocation("2006-01-02 15:04:05.999999999", value, time.UTC)
+	}
 	if err != nil {
 		return value
 	}

@@ -12,6 +12,7 @@ import (
 
 	"github.com/sou1burn/GsmLoraServer/cmd/server"
 	"github.com/sou1burn/GsmLoraServer/internal/esp"
+	"github.com/sou1burn/GsmLoraServer/internal/handlers"
 	"github.com/sou1burn/GsmLoraServer/internal/models"
 	"github.com/sou1burn/GsmLoraServer/internal/service"
 )
@@ -374,9 +375,8 @@ func TestDrainSavesBufferedPacketsAfterCancel(t *testing.T) {
 	t.Cleanup(cancel)
 	svc.StartProcessing(ctx)
 
-	// 5 пакетов сохраняет живой воркер
 	for i := 1; i <= 5; i++ {
-		if err := svc.ProcessPacketData(models.Packet{MeasurementId: 1, PacketNum: i}); err != nil {
+		if err := svc.ProcessPacketData(handlers.PacketFromModel(models.Packet{MeasurementId: 1, PacketNum: i})); err != nil {
 			t.Fatalf("ProcessPacketData: %v", err)
 		}
 	}
@@ -386,7 +386,7 @@ func TestDrainSavesBufferedPacketsAfterCancel(t *testing.T) {
 	// Сигнал: воркер вышел. Ещё 5 пакетов остаются в канале (ёмкость 100).
 	cancel()
 	for i := 6; i <= 10; i++ {
-		if err := svc.ProcessPacketData(models.Packet{MeasurementId: 1, PacketNum: i}); err != nil {
+		if err := svc.ProcessPacketData(handlers.PacketFromModel(models.Packet{MeasurementId: 1, PacketNum: i})); err != nil {
 			t.Fatalf("ProcessPacketData: %v", err)
 		}
 	}

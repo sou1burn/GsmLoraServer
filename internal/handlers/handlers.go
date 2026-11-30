@@ -15,13 +15,13 @@ import (
 	"github.com/sou1burn/GsmLoraServer/internal/models"
 )
 
-func ParsePacketData(response string) (models.Packet, error) {
+func ParsePacketData(response string) (*telemetryv1.Packet, error) {
 	var raw struct {
 		models.Packet
 		Timestamp string `json:"timestamp"`
 	}
 	if err := json.Unmarshal([]byte(response), &raw); err != nil {
-		return models.Packet{}, err
+		return nil, err
 	}
 	packet := raw.Packet
 	packet.Timestamp = time.Now().UTC().Truncate(time.Millisecond)
@@ -33,7 +33,37 @@ func ParsePacketData(response string) (models.Packet, error) {
 			packet.Timestamp = ts.UTC()
 		}
 	}
-	return packet, nil
+	return PacketFromModel(packet), nil
+}
+
+func PacketToModel(p *telemetryv1.Packet) *models.Packet {
+	return &models.Packet{
+		MeasurementId: int(p.GetMeasurementId()),
+		PacketNum:     int(p.GetPacketNum()),
+		RSSI:          p.GetRssi(),
+		SNRL:          p.GetSnr(),
+		Coordinate: models.Coordinate{
+			Latitude:  p.GetCoordinate().GetLatitude(),
+			Longitude: p.GetCoordinate().GetLongitude(),
+		},
+		Hdop:      p.GetHdop(),
+		Timestamp: p.GetTimestamp().AsTime(),
+	}
+}
+
+func PacketFromModel(m models.Packet) *telemetryv1.Packet {
+	return &telemetryv1.Packet{
+		MeasurementId: int64(m.MeasurementId),
+		PacketNum:     int32(m.PacketNum),
+		Rssi:          m.RSSI,
+		Snr:           m.SNRL,
+		Coordinate: &telemetryv1.Coordinate{
+			Latitude:  m.Coordinate.Latitude,
+			Longitude: m.Coordinate.Longitude,
+		},
+		Hdop:      m.Hdop,
+		Timestamp: timestamppb.New(m.Timestamp),
+	}
 }
 
 type Message interface {
@@ -70,7 +100,7 @@ type RemoveSessionMessage struct {
 }
 
 type IncomingMeasurementMessage struct {
-	Data      models.Packet
+	Packet    *telemetryv1.Packet
 	SessionId int
 }
 
@@ -250,5 +280,5 @@ func ParseIncomingMeasurement(message string) (IncomingMeasurementMessage, error
 	if err != nil {
 		return IncomingMeasurementMessage{}, fmt.Errorf("error parsing incoming measurement: %w", err)
 	}
-	return IncomingMeasurementMessage{Data: data}, nil
+	return IncomingMeasurementMessage{Packet: data}, nil
 }

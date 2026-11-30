@@ -158,7 +158,7 @@ func (mr *MockMeasurementHandlerMockRecorder) ProcessInterfaceSettingChange(para
 }
 
 // ProcessPacketData mocks base method.
-func (m *MockMeasurementHandler) ProcessPacketData(packet models.Packet) error {
+func (m *MockMeasurementHandler) ProcessPacketData(packet *telemetryv1.Packet) error {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "ProcessPacketData", packet)
 	ret0, _ := ret[0].(error)

@@ -103,11 +103,11 @@ func TestAddPendingMessage_StoresPerType(t *testing.T) {
 func TestProcessPacketData_DropsInvalidPacketNum(t *testing.T) {
 	svc, _ := newServiceWithMockRepo(t)
 	for _, num := range []int{0, -3, 11, 999} {
-		if err := svc.ProcessPacketData(models.Packet{MeasurementId: 1, PacketNum: num}); err != nil {
+		if err := svc.ProcessPacketData(handlers.PacketFromModel(models.Packet{MeasurementId: 1, PacketNum: num})); err != nil {
 			t.Fatalf("packet_num=%d: err = %v", num, err)
 		}
 	}
-	if err := svc.ProcessPacketData(models.Packet{MeasurementId: 1, PacketNum: 1}); err != nil {
+	if err := svc.ProcessPacketData(handlers.PacketFromModel(models.Packet{MeasurementId: 1, PacketNum: 1})); err != nil {
 		t.Fatalf("валидный пакет отклонён: %v", err)
 	}
 }

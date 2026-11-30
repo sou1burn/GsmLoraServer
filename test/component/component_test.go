@@ -182,10 +182,62 @@ func TestSessionsCRUDWithoutESP(t *testing.T) {
 	p.waitRows("SELECT count(*) FROM sessions", 1)
 
 	client.send("GET_MEASUREMENT_SESSIONS")
-	client.expect("SESSIONS: [7, road, 2023-01-01T00:00:00Z, 2023-01-01T01:00:00Z, 10, -]")
+	client.expect("SESSIONS: [7, road, 2023-01-01 03:00:00 +0300 MSK, 2023-01-01 04:00:00 +0300 MSK, 10, -]")
 
 	client.send("REMOVE_SESSION: 7")
 	p.waitRows("SELECT count(*) FROM sessions", 0)
+}
+
+func TestSessionTimeSurvivesStorage(t *testing.T) {
+	p := start(t)
+	client := p.dial("client")
+
+	client.send("ADD_SESSION: [8, night, 2023-01-01T00:15:30.123456+03:00, 2023-01-01T01:00:00Z, 10]")
+	p.waitRows("SELECT count(*) FROM sessions", 1)
+
+	var stored string
+	if err := p.db.QueryRow("SELECT start_time::text FROM sessions WHERE id = 8").Scan(&stored); err != nil {
+		t.Fatal(err)
+	}
+	if stored != "2022-12-31 21:15:30.123456" {
+		t.Errorf("в БД лежит %q, ожидали UTC", stored)
+	}
+
+	client.send("GET_MEASUREMENT_SESSIONS")
+	client.expect("SESSIONS: [8, night, 2023-01-01 00:15:30.123456 +0300 MSK, 2023-01-01 04:00:00 +0300 MSK, 10, -]")
+}
+
+func TestPacketTimeSurvivesStorage(t *testing.T) {
+	p := start(t)
+	espPeer := p.connectESP()
+	client := p.dial("client")
+
+	client.send("ADD_SESSION: [1, route, 2023-01-01T00:00:00Z, 2023-01-01T01:00:00Z, 0]")
+	p.waitRows("SELECT count(*) FROM sessions", 1)
+	client.send("START_MEASUREMENT: 1")
+	espPeer.expect("START_MEASUREMENT SESSION_ID=1")
+
+	for num := 1; num <= 10; num++ {
+		espPeer.send(fmt.Sprintf(`MEASUREMENT: {"id":1,"packet_number":%d,"rssi":%d,"snr":8.2,`+
+			`"coordinate":{"latitude":"48.1173","longitude":"11.5167"},"hdop":0.9,`+
+			`"timestamp":"2023-01-01T00:00:00.123456+03:00"}`, num, -100+num))
+	}
+	p.waitRows("SELECT count(*) FROM packets WHERE session_id = 1 AND measurement_id = 1", 10)
+
+	var stored string
+	if err := p.db.QueryRow("SELECT timestamp FROM packets WHERE session_id = 1 LIMIT 1").Scan(&stored); err != nil {
+		t.Fatal(err)
+	}
+	if stored != "2022-12-31 21:00:00.123456 +0000 UTC" {
+		t.Errorf("в БД лежит %q", stored)
+	}
+
+	want := "MEASUREMENT: [2022-12-31 21:00:00.123456 +0000 UTC, -94.500000, 8.200000, 0.900000, 48.117300, 11.516700]"
+	client.expect(want)
+
+	client.send("START_MEASUREMENT: 1")
+	espPeer.expect("START_MEASUREMENT SESSION_ID=1")
+	client.expect(want)
 }
 
 func TestPendingCommandsSentWhenESPConnects(t *testing.T) {
@@ -231,7 +283,7 @@ func TestFullMeasurementFlow(t *testing.T) {
 	client.expect("-94.500000, ")
 
 	client.send("GET_MEASUREMENT_SESSIONS")
-	client.expect("SESSIONS: [1, route, 2023-01-01T00:00:00Z, 2023-01-01T01:00:00Z, 1, 7.000000, 125.000000, 14.000000]")
+	client.expect("SESSIONS: [1, route, 2023-01-01 03:00:00 +0300 MSK, 2023-01-01 04:00:00 +0300 MSK, 1, 7.000000, 125.000000, 14.000000]")
 
 	espPeer.send("ACK: SSET SF7,BW125,TX14")
 	client.expect("ALREADY_SET")

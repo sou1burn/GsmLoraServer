@@ -3,6 +3,7 @@ package unit
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net"
 	"strings"
 	"sync"
@@ -13,7 +14,10 @@ import (
 
 	telemetryv1 "github.com/sou1burn/GsmLoraServer/api/proto/telemetry/v1"
 	"github.com/sou1burn/GsmLoraServer/cmd/server"
+	"github.com/sou1burn/GsmLoraServer/internal/esp"
+	"github.com/sou1burn/GsmLoraServer/internal/handlers"
 	"github.com/sou1burn/GsmLoraServer/internal/models"
+	"github.com/sou1burn/GsmLoraServer/internal/service"
 	mocks "github.com/sou1burn/GsmLoraServer/mocks"
 )
 
@@ -196,6 +200,72 @@ func TestHandleGetMeasurementSessions_ShowsTimeInMSK(t *testing.T) {
 		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("SendAllSessions не вызван за 2 секунды")
+	}
+}
+
+func TestSendPacketToClients_WireText(t *testing.T) {
+	cases := []models.Packet{
+		{MeasurementId: 1, PacketNum: 0, RSSI: -70, SNRL: 7.5, Hdop: 0.9, Coordinate: models.Coordinate{Latitude: 59.9, Longitude: 30.3},
+			Timestamp: time.Date(2026, 1, 2, 3, 4, 5, 678000000, time.UTC)},
+		{MeasurementId: 7, PacketNum: 3, RSSI: -75.5, SNRL: 8.2, Hdop: 1.25, Coordinate: models.Coordinate{Latitude: 48.1173, Longitude: 11.5167},
+			Timestamp: time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)},
+		{},
+	}
+	for i, m := range cases {
+		svc := service.NewDataService(esp.NewESPConnector())
+		conn := newMockConn()
+		svc.AddClient(conn)
+
+		svc.SendPacketToClients(handlers.PacketFromModel(m))
+
+		want := fmt.Sprintf("MEASUREMENT: [%s, %f, %f, %f, %f, %f]", m.Timestamp.Format(models.TimeLayout),
+			m.RSSI, m.SNRL, m.Hdop, m.Coordinate.Latitude, m.Coordinate.Longitude)
+		if got := conn.GetWrittenData(); got != want+"\n" {
+			t.Errorf("case %d:\n got %q\nwant %q", i, got, want)
+		}
+	}
+}
+
+func TestParsePacketData_InputAcceptance(t *testing.T) {
+	full := `{"id":1,"packet_number":3,"rssi":-75.5,"snr":8.2,"coordinate":{"latitude":"48.1173","longitude":"11.5167"},"hdop":0.9,"timestamp":"2023-01-01T00:00:00.123456Z"}`
+	ok := map[string]func(*models.Packet) bool{
+		"full": func(p *models.Packet) bool {
+			return p.MeasurementId == 1 && p.PacketNum == 3 && p.Hdop == 0.9 && p.Timestamp.Nanosecond() == 123456000
+		},
+		"missing fields → 0":  func(p *models.Packet) bool { return p.MeasurementId == 0 && p.RSSI == 0 },
+		"bad timestamp → now": func(p *models.Packet) bool { return time.Since(p.Timestamp) < time.Minute },
+		"no timestamp → now":  func(p *models.Packet) bool { return time.Since(p.Timestamp) < time.Minute },
+		"receive time in ms": func(p *models.Packet) bool {
+			return p.Timestamp.Nanosecond()%1e6 == 0 && p.Timestamp.Location() == time.UTC
+		},
+		"extra field ignored": func(p *models.Packet) bool { return p.MeasurementId == 2 },
+		"timestamp with zone": func(p *models.Packet) bool {
+			return p.Timestamp.Equal(time.Date(2023, 1, 1, 0, 0, 0, 0, time.UTC))
+		},
+	}
+	inputs := map[string]string{
+		"full":                full,
+		"missing fields → 0":  `{}`,
+		"bad timestamp → now": `{"id":1,"timestamp":"yesterday"}`,
+		"no timestamp → now":  `{"id":1}`,
+		"extra field ignored": `{"id":2,"foo":1}`,
+		"timestamp with zone": `{"timestamp":"2023-01-01T03:00:00+03:00"}`,
+		"receive time in ms":  `{"id":1}`,
+	}
+	for name, in := range inputs {
+		p, err := handlers.ParsePacketData(in)
+		if err != nil {
+			t.Errorf("%s: %v", name, err)
+			continue
+		}
+		if m := handlers.PacketToModel(p); !ok[name](m) {
+			t.Errorf("%s: %+v", name, *m)
+		}
+	}
+	for _, bad := range []string{`{bad`, ``, `[]`, `{"coordinate":{"latitude":1.5,"longitude":2.5}}`} {
+		if _, err := handlers.ParsePacketData(bad); err == nil {
+			t.Errorf("%q: ожидали ошибку", bad)
+		}
 	}
 }
 

@@ -13,6 +13,18 @@ import (
 	"github.com/sou1burn/GsmLoraServer/internal/models"
 )
 
+func testPacket() *telemetryv1.Packet {
+	return &telemetryv1.Packet{
+		MeasurementId: 1,
+		PacketNum:     1,
+		Rssi:          -75.5,
+		Snr:           8.2,
+		Coordinate:    &telemetryv1.Coordinate{Latitude: 48.1173, Longitude: 11.5167},
+		Hdop:          0.9,
+		Timestamp:     timestamppb.New(time.Date(2023, 1, 1, 0, 0, 0, 0, time.UTC)),
+	}
+}
+
 func TestParsePacketData(t *testing.T) {
 	samplePacket := models.Packet{
 		MeasurementId: 123,
@@ -58,9 +70,8 @@ func TestParsePacketData(t *testing.T) {
 				if err := json.Unmarshal([]byte(tt.input), &original); err != nil {
 					t.Fatalf("Failed to unmarshal test input: %v", err)
 				}
-				// Now compare all fields.
-				if got != original {
-					t.Errorf("Packet mismatch:\n got %+v\nwant %+v", got, original)
+				if !tt.wantErr && *handlers.PacketToModel(got) != original {
+					t.Errorf("Packet mismatch:\n got %+v\nwant %+v", *handlers.PacketToModel(got), original)
 				}
 			}
 		})
@@ -130,18 +141,7 @@ func TestParseClientMessage(t *testing.T) {
 			name:  "MEASUREMENT with valid JSON",
 			input: `MEASUREMENT: {"id":1,"packet_number":1,"rssi":-75.5,"snr":8.2,"coordinate":{"latitude":"48.1173","longitude":"11.5167"},"hdop":0.9,"timestamp":"2023-01-01T00:00:00Z"}`,
 			want: handlers.IncomingMeasurementMessage{
-				Data: models.Packet{
-					MeasurementId: 1,
-					PacketNum:     1,
-					RSSI:          -75.5,
-					SNRL:          8.2,
-					Coordinate: models.Coordinate{
-						Latitude:  48.1173,
-						Longitude: 11.5167,
-					},
-					Hdop:      0.9,
-					Timestamp: time.Date(2023, 1, 1, 0, 0, 0, 0, time.UTC),
-				},
+				Packet: testPacket(),
 				// sessionId is unexported, so we cannot set or compare it.
 			},
 		},
@@ -246,9 +246,8 @@ func TestParseClientMessage(t *testing.T) {
 					t.Errorf("got %T, want IncomingMeasurementMessage", got)
 					return
 				}
-				// Compare exported Data field.
-				if g.Data != want.Data {
-					t.Errorf("Data mismatch:\n got %+v\nwant %+v", g.Data, want.Data)
+				if !proto.Equal(g.Packet, want.Packet) {
+					t.Errorf("Packet mismatch:\n got %+v\nwant %+v", g.Packet, want.Packet)
 				}
 				// sessionId is unexported, cannot compare.
 			case handlers.AckMessage:
@@ -380,18 +379,7 @@ func TestParseIncomingMeasurement(t *testing.T) {
 			name:  "valid JSON",
 			input: `MEASUREMENT: {"id":1,"packet_number":1,"rssi":-75.5,"snr":8.2,"coordinate":{"latitude":"48.1173","longitude":"11.5167"},"hdop":0.9,"timestamp":"2023-01-01T00:00:00Z"}`,
 			want: handlers.IncomingMeasurementMessage{
-				Data: models.Packet{
-					MeasurementId: 1,
-					PacketNum:     1,
-					RSSI:          -75.5,
-					SNRL:          8.2,
-					Coordinate: models.Coordinate{
-						Latitude:  48.1173,
-						Longitude: 11.5167,
-					},
-					Hdop:      0.9,
-					Timestamp: time.Date(2023, 1, 1, 0, 0, 0, 0, time.UTC),
-				},
+				Packet: testPacket(),
 			},
 		},
 		{
@@ -414,8 +402,8 @@ func TestParseIncomingMeasurement(t *testing.T) {
 				return
 			}
 			if !tt.wantErr {
-				if got.Data != tt.want.Data {
-					t.Errorf("Data mismatch:\n got %+v\nwant %+v", got.Data, tt.want.Data)
+				if !proto.Equal(got.Packet, tt.want.Packet) {
+					t.Errorf("Packet mismatch:\n got %+v\nwant %+v", got.Packet, tt.want.Packet)
 				}
 			}
 		})
