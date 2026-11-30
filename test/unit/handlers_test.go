@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/timestamppb"
 
 	telemetryv1 "github.com/sou1burn/GsmLoraServer/api/proto/telemetry/v1"
 	"github.com/sou1burn/GsmLoraServer/internal/handlers"
@@ -96,13 +97,13 @@ func TestParseClientMessage(t *testing.T) {
 			name:  "ADD_SESSION valid",
 			input: "ADD_SESSION: [1, test, 2023-01-01T00:00:00Z, 2023-01-01T01:00:00Z, 10]",
 			want: handlers.AddSessionMessage{
-				Session: models.Session{
+				Command: &telemetryv1.AddSession{
 					Id:        1,
 					Name:      "test",
-					StartTime: "2023-01-01T00:00:00Z",
-					EndTime:   "2023-01-01T01:00:00Z",
-					Count:     10,
+					StartTime: timestamppb.New(time.Date(2023, 1, 1, 0, 0, 0, 0, time.UTC)),
+					EndTime:   timestamppb.New(time.Date(2023, 1, 1, 1, 0, 0, 0, time.UTC)),
 				},
+				Count: 10,
 			},
 		},
 		{
@@ -226,7 +227,7 @@ func TestParseClientMessage(t *testing.T) {
 				}
 			case handlers.AddSessionMessage:
 				g, ok := got.(handlers.AddSessionMessage)
-				if !ok || g.Session != want.Session {
+				if !ok || !proto.Equal(g.Command, want.Command) || g.Count != want.Count {
 					t.Errorf("got %+v, want %+v", g, want)
 				}
 			case handlers.RemoveSessionMessage:
@@ -286,48 +287,47 @@ func TestParseSession(t *testing.T) {
 	tests := []struct {
 		name    string
 		input   string
-		want    models.Session
 		wantErr bool
 	}{
-		{
-			name:  "valid session",
-			input: "ADD_SESSION: [1, session1, 2023-01-01T00:00:00Z, 2023-01-01T01:00:00Z, 10]",
-			want: models.Session{
-				Id:        1,
-				Name:      "session1",
-				StartTime: "2023-01-01T00:00:00Z",
-				EndTime:   "2023-01-01T01:00:00Z",
-				Count:     10,
-			},
-		},
-		{
-			name:    "invalid number of fields",
-			input:   "ADD_SESSION: [1, session1, 2023-01-01T00:00:00Z, 2023-01-01T01:00:00Z]",
-			wantErr: true,
-		},
-		{
-			name:    "non-numeric ID",
-			input:   "ADD_SESSION: [abc, session1, 2023-01-01T00:00:00Z, 2023-01-01T01:00:00Z, 10]",
-			wantErr: true,
-		},
-		{
-			name:    "non-numeric count",
-			input:   "ADD_SESSION: [1, session1, 2023-01-01T00:00:00Z, 2023-01-01T01:00:00Z, ten]",
-			wantErr: true,
-		},
+		{name: "valid session", input: "ADD_SESSION: [1, session1, 2023-01-01T00:00:00Z, 2023-01-01T01:00:00Z, 10]"},
+		{name: "space-separated time", input: "ADD_SESSION: [1, session1, 2023-01-01 00:00:00, 2023-01-01 01:00:00, 10]"},
+		{name: "time with offset", input: "ADD_SESSION: [1, session1, 2023-01-01T03:00:00+03:00, 2023-01-01T01:00:00Z, 10]"},
+		{name: "invalid number of fields", input: "ADD_SESSION: [1, session1, 2023-01-01T00:00:00Z, 2023-01-01T01:00:00Z]", wantErr: true},
+		{name: "non-numeric ID", input: "ADD_SESSION: [abc, session1, 2023-01-01T00:00:00Z, 2023-01-01T01:00:00Z, 10]", wantErr: true},
+		{name: "non-numeric count", input: "ADD_SESSION: [1, session1, 2023-01-01T00:00:00Z, 2023-01-01T01:00:00Z, ten]", wantErr: true},
+		{name: "date without time", input: "ADD_SESSION: [1, session1, 2023-01-01, 2023-01-01T01:00:00Z, 10]", wantErr: true},
+		{name: "not a date", input: "ADD_SESSION: [1, session1, not-a-date, 2023-01-01T01:00:00Z, 10]", wantErr: true},
+		{name: "bad end_time", input: "ADD_SESSION: [1, session1, 2023-01-01T00:00:00Z, tomorrow, 10]", wantErr: true},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			got, err := handlers.ParseSession(tt.input)
 			if (err != nil) != tt.wantErr {
-				t.Errorf("ParseSession() error = %v, wantErr %v", err, tt.wantErr)
+				t.Fatalf("ParseSession() error = %v, wantErr %v", err, tt.wantErr)
+			}
+			if tt.wantErr {
 				return
 			}
-			if !tt.wantErr && got != tt.want {
-				t.Errorf("ParseSession() = %+v, want %+v", got, tt.want)
+			if got.ToModel() != (models.Session{
+				Id: 1, Name: "session1",
+				StartTime: "2023-01-01T00:00:00Z",
+				EndTime:   "2023-01-01T01:00:00Z",
+				Count:     10,
+			}) {
+				t.Errorf("ToModel() = %+v", got.ToModel())
 			}
 		})
+	}
+}
+
+func TestAddSessionToModel_KeepsFraction(t *testing.T) {
+	msg, err := handlers.ParseSession("ADD_SESSION: [1, s, 2023-01-01T00:00:00.123456Z, 2023-01-01T00:00:01Z, 1]")
+	if err != nil {
+		t.Fatalf("ParseSession() error = %v", err)
+	}
+	if got := msg.ToModel().StartTime; got != "2023-01-01T00:00:00.123456Z" {
+		t.Errorf("StartTime = %q", got)
 	}
 }
 

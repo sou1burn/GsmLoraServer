@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"fmt"
 	"net"
+	"net/url"
 	"os"
 	"strings"
 	"testing"
@@ -39,8 +40,13 @@ func TestMain(m *testing.M) {
 }
 
 func pingDB(cfg *configs.Config) error {
-	db, err := sql.Open("pgx", fmt.Sprintf("postgres://%s:%s@%s:%s/%s",
-		cfg.DbUser, cfg.DbPassword, cfg.DbHost, cfg.DbPort, cfg.DbName))
+	dsn := url.URL{
+		Scheme: "postgres",
+		User:   url.UserPassword(cfg.DbUser, cfg.DbPassword),
+		Host:   net.JoinHostPort(cfg.DbHost, cfg.DbPort),
+		Path:   cfg.DbName,
+	}
+	db, err := sql.Open("pgx", dsn.String())
 	if err != nil {
 		return err
 	}

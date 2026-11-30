@@ -131,7 +131,7 @@ func (s *Server) HandleConnection(ctx context.Context, conn net.Conn) error {
 				s.HandleSetSettings(conn, params)
 			} else {
 				log.Printf("Client %s waiting for esp connection", conn.RemoteAddr())
-				s.measurementHandler.AddPendingMessage(message, msg)
+				s.measurementHandler.AddPendingMessage(msg)
 			}
 
 		case handlers.StartMeasurementMessage:
@@ -141,7 +141,7 @@ func (s *Server) HandleConnection(ctx context.Context, conn net.Conn) error {
 				s.handleStartMeasurement(connCtx, conn, msg.SessionId)
 			} else {
 				log.Printf("Client %s waiting for esp connection", conn.RemoteAddr())
-				s.measurementHandler.AddPendingMessage(message, handlers.StartMeasurementMessage{})
+				s.measurementHandler.AddPendingMessage(msg)
 			}
 
 		case handlers.GetMeasurementSessionsMessage: //esp not used here
@@ -159,7 +159,7 @@ func (s *Server) HandleConnection(ctx context.Context, conn net.Conn) error {
 
 		case handlers.AddSessionMessage: //esp not used here
 			s.measurementHandler.AddClient(conn)
-			s.HandleAddSession(connCtx, conn, msg.Session)
+			s.HandleAddSession(connCtx, conn, msg.ToModel())
 
 		case handlers.RemoveSessionMessage: // esp not used here
 			s.measurementHandler.AddClient(conn)

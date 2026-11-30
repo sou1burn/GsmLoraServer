@@ -25,7 +25,6 @@ type measurementBuffer struct {
 
 type PendingMessage struct {
 	Type      handlers.Message
-	Message   string // сырая строка семейств, ещё не переведённых на канон (START_MEASUREMENT)
 	Timestamp time.Time
 }
 
@@ -234,11 +233,11 @@ func (s *DataService) processPendingMessages() {
 		case "SET_SETTINGS":
 			err = s.ProcessInterfaceSettingChange(pending.Type.(handlers.SetSettingsMessage).Params.GetParams())
 		case "START_MEASUREMENT":
-			var msg handlers.Message
-			msg, err = handlers.ParseClientMessage(pending.Message)
-			if start, ok := msg.(handlers.StartMeasurementMessage); err == nil && ok {
-				err = s.espConnector.SendCommand("START_MEASUREMENT", start.SessionId)
+			start, ok := pending.Type.(handlers.StartMeasurementMessage)
+			if !ok {
+				continue
 			}
+			err = s.espConnector.SendCommand("START_MEASUREMENT", start.SessionId)
 		}
 		if err != nil {
 			log.Printf("Error processing pending %s: %v", family, err)
@@ -331,13 +330,12 @@ func (s *DataService) SendPacketToClients(packet models.Packet) {
 	log.Printf("Message %s sent to clients", message)
 }
 
-func (s *DataService) AddPendingMessage(message string, messageType core.Message) {
+func (s *DataService) AddPendingMessage(messageType core.Message) {
 	s.pendingMessagesLock.Lock()
 	defer s.pendingMessagesLock.Unlock()
 
 	msg := &PendingMessage{
 		Type:      messageType,
-		Message:   message,
 		Timestamp: time.Now(),
 	}
 

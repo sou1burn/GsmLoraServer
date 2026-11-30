@@ -77,10 +77,10 @@ func TestRemoveSession_RepoErrorPropagates(t *testing.T) {
 func TestAddPendingMessage_StoresPerType(t *testing.T) {
 	svc, _ := newServiceWithMockRepo(t)
 
-	svc.AddPendingMessage("SET_SETTINGS: SF=7, TX=14, BW=125", handlers.SetSettingsMessage{
+	svc.AddPendingMessage(handlers.SetSettingsMessage{
 		Params: &telemetryv1.SetSettings{Params: &telemetryv1.LoRaParams{Sf: 7, Tx: 14, Bw: 125}},
 	})
-	svc.AddPendingMessage("START_MEASUREMENT: 3", handlers.StartMeasurementMessage{})
+	svc.AddPendingMessage(handlers.StartMeasurementMessage{SessionId: 3})
 
 	setSettings := svc.PendingMessages["SET_SETTINGS"]
 	if setSettings == nil {
@@ -95,8 +95,8 @@ func TestAddPendingMessage_StoresPerType(t *testing.T) {
 	if start == nil {
 		t.Fatal("ожидали отложенное сообщение StartMeasurementMessage")
 	}
-	if start.Message != "START_MEASUREMENT: 3" {
-		t.Errorf("сообщение StartMeasurement искажено: %+v", start)
+	if got := start.Type.(handlers.StartMeasurementMessage).SessionId; got != 3 {
+		t.Errorf("SessionId искажён: %d", got)
 	}
 }
 

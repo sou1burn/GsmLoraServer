@@ -9,6 +9,8 @@ import (
 	"strings"
 	"time"
 
+	"google.golang.org/protobuf/types/known/timestamppb"
+
 	telemetryv1 "github.com/sou1burn/GsmLoraServer/api/proto/telemetry/v1"
 	"github.com/sou1burn/GsmLoraServer/internal/models"
 )
@@ -49,7 +51,18 @@ type StartMeasurementMessage struct {
 type GetMeasurementSessionsMessage struct{}
 
 type AddSessionMessage struct {
-	Session models.Session
+	Command *telemetryv1.AddSession
+	Count   int
+}
+
+func (m AddSessionMessage) ToModel() models.Session {
+	return models.Session{
+		Id:        int(m.Command.GetId()),
+		Name:      m.Command.GetName(),
+		StartTime: m.Command.GetStartTime().AsTime().Format(time.RFC3339Nano),
+		EndTime:   m.Command.GetEndTime().AsTime().Format(time.RFC3339Nano),
+		Count:     m.Count,
+	}
 }
 
 type RemoveSessionMessage struct {
@@ -121,7 +134,7 @@ func ParseClientMessage(message string) (Message, error) {
 			log.Printf("error parsing ADD_SESSION: %v", err)
 			return nil, err
 		}
-		return AddSessionMessage{Session: session}, nil
+		return session, nil
 
 	} else if strings.HasPrefix(message, "REMOVE_SESSION") {
 		sessionId, err := ParseRemoveSessionMessage(message)
@@ -169,14 +182,14 @@ func statusChanged(prefix string, device telemetryv1.DeviceKind, message string)
 	return StatusChangedMessage{Event: &telemetryv1.DeviceStatusChanged{Device: device, Status: status}}
 }
 
-func ParseSession(data string) (models.Session, error) {
+func ParseSession(data string) (AddSessionMessage, error) {
 	cleaned := strings.TrimPrefix(data, "ADD_SESSION: ")
 	cleaned = strings.Trim(strings.TrimSpace(cleaned), "[]")
 
 	parts := strings.Split(cleaned, ",")
 	if len(parts) != 5 {
 		log.Printf("Error parsing session: %v, got len: %v", data, len(parts))
-		return models.Session{}, errors.New("invalid session format")
+		return AddSessionMessage{}, errors.New("invalid session format")
 	}
 	for i := range parts {
 		parts[i] = strings.TrimSpace(parts[i])
@@ -184,19 +197,36 @@ func ParseSession(data string) (models.Session, error) {
 
 	sessionID, err := strconv.Atoi(parts[0])
 	if err != nil {
-		return models.Session{}, fmt.Errorf("invalid session id: %w", err)
+		return AddSessionMessage{}, fmt.Errorf("invalid session id: %w", err)
 	}
 	count, err := strconv.Atoi(parts[4])
 	if err != nil {
-		return models.Session{}, fmt.Errorf("invalid points: %w", err)
+		return AddSessionMessage{}, fmt.Errorf("invalid points: %w", err)
 	}
-	return models.Session{
-		Id:        sessionID,
-		Name:      parts[1],
-		StartTime: parts[2],
-		EndTime:   parts[3],
-		Count:     count,
+	startTime, err := parseSessionTime(parts[2])
+	if err != nil {
+		return AddSessionMessage{}, fmt.Errorf("invalid start_time: %w", err)
+	}
+	endTime, err := parseSessionTime(parts[3])
+	if err != nil {
+		return AddSessionMessage{}, fmt.Errorf("invalid end_time: %w", err)
+	}
+	return AddSessionMessage{
+		Command: &telemetryv1.AddSession{
+			Id:        int64(sessionID),
+			Name:      parts[1],
+			StartTime: timestamppb.New(startTime),
+			EndTime:   timestamppb.New(endTime),
+		},
+		Count: count,
 	}, nil
+}
+
+func parseSessionTime(value string) (time.Time, error) {
+	if ts, err := time.Parse(time.RFC3339Nano, value); err == nil {
+		return ts.UTC(), nil
+	}
+	return time.Parse("2006-01-02 15:04:05", value)
 }
 
 func ParseRemoveSessionMessage(message string) (int, error) {

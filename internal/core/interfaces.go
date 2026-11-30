@@ -19,7 +19,7 @@ type MeasurementHandler interface {
 	SendAllSessions(conn net.Conn, data string) error
 	SaveSession(ctx context.Context, session models.Session) error
 	RemoveSession(ctx context.Context, sessionId int) error
-	AddPendingMessage(message string, typ Message)
+	AddPendingMessage(typ Message)
 	GetAllSessionMeasurements(ctx context.Context, sessionId int) ([]models.Packet, error)
 	SendSessionPackets(sessionId int, packets []models.Packet) error
 	SetSettingsForSession(ctx context.Context, params models.Params) error
