@@ -6,11 +6,24 @@ import (
 	"time"
 
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/timestamppb"
 
 	telemetryv1 "github.com/sou1burn/GsmLoraServer/api/proto/telemetry/v1"
 	"github.com/sou1burn/GsmLoraServer/internal/handlers"
 	"github.com/sou1burn/GsmLoraServer/internal/models"
 )
+
+func testPacket() *telemetryv1.Packet {
+	return &telemetryv1.Packet{
+		MeasurementId: 1,
+		PacketNum:     1,
+		Rssi:          -75.5,
+		Snr:           8.2,
+		Coordinate:    &telemetryv1.Coordinate{Latitude: 48.1173, Longitude: 11.5167},
+		Hdop:          0.9,
+		Timestamp:     timestamppb.New(time.Date(2023, 1, 1, 0, 0, 0, 0, time.UTC)),
+	}
+}
 
 func TestParsePacketData(t *testing.T) {
 	samplePacket := models.Packet{
@@ -57,9 +70,8 @@ func TestParsePacketData(t *testing.T) {
 				if err := json.Unmarshal([]byte(tt.input), &original); err != nil {
 					t.Fatalf("Failed to unmarshal test input: %v", err)
 				}
-				// Now compare all fields.
-				if got != original {
-					t.Errorf("Packet mismatch:\n got %+v\nwant %+v", got, original)
+				if !tt.wantErr && *handlers.PacketToModel(got) != original {
+					t.Errorf("Packet mismatch:\n got %+v\nwant %+v", *handlers.PacketToModel(got), original)
 				}
 			}
 		})
@@ -96,13 +108,13 @@ func TestParseClientMessage(t *testing.T) {
 			name:  "ADD_SESSION valid",
 			input: "ADD_SESSION: [1, test, 2023-01-01T00:00:00Z, 2023-01-01T01:00:00Z, 10]",
 			want: handlers.AddSessionMessage{
-				Session: models.Session{
+				Command: &telemetryv1.AddSession{
 					Id:        1,
 					Name:      "test",
-					StartTime: "2023-01-01T00:00:00Z",
-					EndTime:   "2023-01-01T01:00:00Z",
-					Count:     10,
+					StartTime: timestamppb.New(time.Date(2023, 1, 1, 0, 0, 0, 0, time.UTC)),
+					EndTime:   timestamppb.New(time.Date(2023, 1, 1, 1, 0, 0, 0, time.UTC)),
 				},
+				Count: 10,
 			},
 		},
 		{
@@ -129,24 +141,25 @@ func TestParseClientMessage(t *testing.T) {
 			name:  "MEASUREMENT with valid JSON",
 			input: `MEASUREMENT: {"id":1,"packet_number":1,"rssi":-75.5,"snr":8.2,"coordinate":{"latitude":"48.1173","longitude":"11.5167"},"hdop":0.9,"timestamp":"2023-01-01T00:00:00Z"}`,
 			want: handlers.IncomingMeasurementMessage{
-				Data: models.Packet{
-					MeasurementId: 1,
-					PacketNum:     1,
-					RSSI:          -75.5,
-					SNRL:          8.2,
-					Coordinate: models.Coordinate{
-						Latitude:  48.1173,
-						Longitude: 11.5167,
-					},
-					Hdop:      0.9,
-					Timestamp: time.Date(2023, 1, 1, 0, 0, 0, 0, time.UTC),
-				},
+				Packet: testPacket(),
 				// sessionId is unexported, so we cannot set or compare it.
 			},
 		},
 		{
 			name:    "MEASUREMENT with invalid JSON",
 			input:   `MEASUREMENT: {bad`,
+			wantErr: true,
+		},
+		{
+			name:  "ACK: SSET",
+			input: "ACK: SSET SF7,BW125,TX14",
+			want: handlers.SettingsAckMessage{Applied: &telemetryv1.SettingsConfirmed{
+				Applied: &telemetryv1.LoRaParams{Sf: 7, Tx: 14, Bw: 125},
+			}},
+		},
+		{
+			name:    "ACK: SSET invalid",
+			input:   "ACK: SSET SF7",
 			wantErr: true,
 		},
 		{
@@ -160,14 +173,22 @@ func TestParseClientMessage(t *testing.T) {
 			want:  handlers.ErrMessage{}, // error string is unexported, we only check type
 		},
 		{
-			name:  "MASTER_STATUS",
+			name:  "MASTER_STATUS ISALIVE",
+			input: "MASTER_STATUS ISALIVE",
+			want: handlers.StatusChangedMessage{Event: &telemetryv1.DeviceStatusChanged{
+				Device: telemetryv1.DeviceKind_DEVICE_KIND_MASTER, Status: telemetryv1.DeviceStatus_DEVICE_STATUS_CONNECTED}},
+		},
+		{
+			name:  "MASTER_STATUS unknown → DISCONNECTED",
 			input: "MASTER_STATUS idle",
-			want:  handlers.MasterStatusMessage{Status: "idle"},
+			want: handlers.StatusChangedMessage{Event: &telemetryv1.DeviceStatusChanged{
+				Device: telemetryv1.DeviceKind_DEVICE_KIND_MASTER, Status: telemetryv1.DeviceStatus_DEVICE_STATUS_DISCONNECTED}},
 		},
 		{
 			name:  "SLAVE_STATUS",
 			input: "SLAVE_STATUS busy",
-			want:  handlers.SlaveStatusMessage{Status: "busy"},
+			want: handlers.StatusChangedMessage{Event: &telemetryv1.DeviceStatusChanged{
+				Device: telemetryv1.DeviceKind_DEVICE_KIND_SLAVE, Status: telemetryv1.DeviceStatus_DEVICE_STATUS_DISCONNECTED}},
 		},
 		{
 			name:  "unknown message",
@@ -206,7 +227,7 @@ func TestParseClientMessage(t *testing.T) {
 				}
 			case handlers.AddSessionMessage:
 				g, ok := got.(handlers.AddSessionMessage)
-				if !ok || g.Session != want.Session {
+				if !ok || !proto.Equal(g.Command, want.Command) || g.Count != want.Count {
 					t.Errorf("got %+v, want %+v", g, want)
 				}
 			case handlers.RemoveSessionMessage:
@@ -225,9 +246,8 @@ func TestParseClientMessage(t *testing.T) {
 					t.Errorf("got %T, want IncomingMeasurementMessage", got)
 					return
 				}
-				// Compare exported Data field.
-				if g.Data != want.Data {
-					t.Errorf("Data mismatch:\n got %+v\nwant %+v", g.Data, want.Data)
+				if !proto.Equal(g.Packet, want.Packet) {
+					t.Errorf("Packet mismatch:\n got %+v\nwant %+v", g.Packet, want.Packet)
 				}
 				// sessionId is unexported, cannot compare.
 			case handlers.AckMessage:
@@ -240,15 +260,14 @@ func TestParseClientMessage(t *testing.T) {
 				if !ok {
 					t.Errorf("got %T, want ErrMessage", got)
 				}
-				// error string is unexported; we don't verify its content.
-			case handlers.MasterStatusMessage:
-				g, ok := got.(handlers.MasterStatusMessage)
-				if !ok || g.Status != want.Status {
+			case handlers.SettingsAckMessage:
+				g, ok := got.(handlers.SettingsAckMessage)
+				if !ok || !proto.Equal(g.Applied, want.Applied) {
 					t.Errorf("got %+v, want %+v", g, want)
 				}
-			case handlers.SlaveStatusMessage:
-				g, ok := got.(handlers.SlaveStatusMessage)
-				if !ok || g.Status != want.Status {
+			case handlers.StatusChangedMessage:
+				g, ok := got.(handlers.StatusChangedMessage)
+				if !ok || !proto.Equal(g.Event, want.Event) {
 					t.Errorf("got %+v, want %+v", g, want)
 				}
 			case handlers.UnknownMessage:
@@ -267,48 +286,47 @@ func TestParseSession(t *testing.T) {
 	tests := []struct {
 		name    string
 		input   string
-		want    models.Session
 		wantErr bool
 	}{
-		{
-			name:  "valid session",
-			input: "ADD_SESSION: [1, session1, 2023-01-01T00:00:00Z, 2023-01-01T01:00:00Z, 10]",
-			want: models.Session{
-				Id:        1,
-				Name:      "session1",
-				StartTime: "2023-01-01T00:00:00Z",
-				EndTime:   "2023-01-01T01:00:00Z",
-				Count:     10,
-			},
-		},
-		{
-			name:    "invalid number of fields",
-			input:   "ADD_SESSION: [1, session1, 2023-01-01T00:00:00Z, 2023-01-01T01:00:00Z]",
-			wantErr: true,
-		},
-		{
-			name:    "non-numeric ID",
-			input:   "ADD_SESSION: [abc, session1, 2023-01-01T00:00:00Z, 2023-01-01T01:00:00Z, 10]",
-			wantErr: true,
-		},
-		{
-			name:    "non-numeric count",
-			input:   "ADD_SESSION: [1, session1, 2023-01-01T00:00:00Z, 2023-01-01T01:00:00Z, ten]",
-			wantErr: true,
-		},
+		{name: "valid session", input: "ADD_SESSION: [1, session1, 2023-01-01T00:00:00Z, 2023-01-01T01:00:00Z, 10]"},
+		{name: "time without timezone is rejected", input: "ADD_SESSION: [1, session1, 2023-01-01 00:00:00, 2023-01-01 01:00:00, 10]", wantErr: true},
+		{name: "time with offset", input: "ADD_SESSION: [1, session1, 2023-01-01T03:00:00+03:00, 2023-01-01T01:00:00Z, 10]"},
+		{name: "invalid number of fields", input: "ADD_SESSION: [1, session1, 2023-01-01T00:00:00Z, 2023-01-01T01:00:00Z]", wantErr: true},
+		{name: "non-numeric ID", input: "ADD_SESSION: [abc, session1, 2023-01-01T00:00:00Z, 2023-01-01T01:00:00Z, 10]", wantErr: true},
+		{name: "non-numeric count", input: "ADD_SESSION: [1, session1, 2023-01-01T00:00:00Z, 2023-01-01T01:00:00Z, ten]", wantErr: true},
+		{name: "date without time", input: "ADD_SESSION: [1, session1, 2023-01-01, 2023-01-01T01:00:00Z, 10]", wantErr: true},
+		{name: "not a date", input: "ADD_SESSION: [1, session1, not-a-date, 2023-01-01T01:00:00Z, 10]", wantErr: true},
+		{name: "bad end_time", input: "ADD_SESSION: [1, session1, 2023-01-01T00:00:00Z, tomorrow, 10]", wantErr: true},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			got, err := handlers.ParseSession(tt.input)
 			if (err != nil) != tt.wantErr {
-				t.Errorf("ParseSession() error = %v, wantErr %v", err, tt.wantErr)
+				t.Fatalf("ParseSession() error = %v, wantErr %v", err, tt.wantErr)
+			}
+			if tt.wantErr {
 				return
 			}
-			if !tt.wantErr && got != tt.want {
-				t.Errorf("ParseSession() = %+v, want %+v", got, tt.want)
+			if got.ToModel() != (models.Session{
+				Id: 1, Name: "session1",
+				StartTime: "2023-01-01T00:00:00Z",
+				EndTime:   "2023-01-01T01:00:00Z",
+				Count:     10,
+			}) {
+				t.Errorf("ToModel() = %+v", got.ToModel())
 			}
 		})
+	}
+}
+
+func TestAddSessionToModel_KeepsFraction(t *testing.T) {
+	msg, err := handlers.ParseSession("ADD_SESSION: [1, s, 2023-01-01T00:00:00.123456Z, 2023-01-01T00:00:01Z, 1]")
+	if err != nil {
+		t.Fatalf("ParseSession() error = %v", err)
+	}
+	if got := msg.ToModel().StartTime; got != "2023-01-01T00:00:00.123456Z" {
+		t.Errorf("StartTime = %q", got)
 	}
 }
 
@@ -361,18 +379,7 @@ func TestParseIncomingMeasurement(t *testing.T) {
 			name:  "valid JSON",
 			input: `MEASUREMENT: {"id":1,"packet_number":1,"rssi":-75.5,"snr":8.2,"coordinate":{"latitude":"48.1173","longitude":"11.5167"},"hdop":0.9,"timestamp":"2023-01-01T00:00:00Z"}`,
 			want: handlers.IncomingMeasurementMessage{
-				Data: models.Packet{
-					MeasurementId: 1,
-					PacketNum:     1,
-					RSSI:          -75.5,
-					SNRL:          8.2,
-					Coordinate: models.Coordinate{
-						Latitude:  48.1173,
-						Longitude: 11.5167,
-					},
-					Hdop:      0.9,
-					Timestamp: time.Date(2023, 1, 1, 0, 0, 0, 0, time.UTC),
-				},
+				Packet: testPacket(),
 			},
 		},
 		{
@@ -395,8 +402,8 @@ func TestParseIncomingMeasurement(t *testing.T) {
 				return
 			}
 			if !tt.wantErr {
-				if got.Data != tt.want.Data {
-					t.Errorf("Data mismatch:\n got %+v\nwant %+v", got.Data, tt.want.Data)
+				if !proto.Equal(got.Packet, tt.want.Packet) {
+					t.Errorf("Packet mismatch:\n got %+v\nwant %+v", got.Packet, tt.want.Packet)
 				}
 			}
 		})

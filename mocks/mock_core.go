@@ -88,15 +88,15 @@ func (mr *MockMeasurementHandlerMockRecorder) AddClient(conn interface{}) *gomoc
 }
 
 // AddPendingMessage mocks base method.
-func (m *MockMeasurementHandler) AddPendingMessage(message string, typ core.Message) {
+func (m *MockMeasurementHandler) AddPendingMessage(typ core.Message) {
 	m.ctrl.T.Helper()
-	m.ctrl.Call(m, "AddPendingMessage", message, typ)
+	m.ctrl.Call(m, "AddPendingMessage", typ)
 }
 
 // AddPendingMessage indicates an expected call of AddPendingMessage.
-func (mr *MockMeasurementHandlerMockRecorder) AddPendingMessage(message, typ interface{}) *gomock.Call {
+func (mr *MockMeasurementHandlerMockRecorder) AddPendingMessage(typ interface{}) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "AddPendingMessage", reflect.TypeOf((*MockMeasurementHandler)(nil).AddPendingMessage), message, typ)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "AddPendingMessage", reflect.TypeOf((*MockMeasurementHandler)(nil).AddPendingMessage), typ)
 }
 
 // Broadcast mocks base method.
@@ -144,21 +144,21 @@ func (mr *MockMeasurementHandlerMockRecorder) GetAllSessions(ctx interface{}) *g
 }
 
 // ProcessInterfaceSettingChange mocks base method.
-func (m *MockMeasurementHandler) ProcessInterfaceSettingChange(msg *telemetryv1.LoRaParams) error {
+func (m *MockMeasurementHandler) ProcessInterfaceSettingChange(params *telemetryv1.LoRaParams) error {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "ProcessInterfaceSettingChange", msg)
+	ret := m.ctrl.Call(m, "ProcessInterfaceSettingChange", params)
 	ret0, _ := ret[0].(error)
 	return ret0
 }
 
 // ProcessInterfaceSettingChange indicates an expected call of ProcessInterfaceSettingChange.
-func (mr *MockMeasurementHandlerMockRecorder) ProcessInterfaceSettingChange(msg interface{}) *gomock.Call {
+func (mr *MockMeasurementHandlerMockRecorder) ProcessInterfaceSettingChange(params interface{}) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ProcessInterfaceSettingChange", reflect.TypeOf((*MockMeasurementHandler)(nil).ProcessInterfaceSettingChange), msg)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ProcessInterfaceSettingChange", reflect.TypeOf((*MockMeasurementHandler)(nil).ProcessInterfaceSettingChange), params)
 }
 
 // ProcessPacketData mocks base method.
-func (m *MockMeasurementHandler) ProcessPacketData(packet models.Packet) error {
+func (m *MockMeasurementHandler) ProcessPacketData(packet *telemetryv1.Packet) error {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "ProcessPacketData", packet)
 	ret0, _ := ret[0].(error)

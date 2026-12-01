@@ -33,7 +33,7 @@ PROTOC_GEN_GO_GRPC_VERSION ?= v1.6.2  # синхронно с google.golang.org/
 DOCKER_COMPOSE ?= docker compose   # или docker-compose, если плагина нет
 
 .DEFAULT_GOAL := help
-.PHONY: help build build-cross run test test-race race lint lint-fix fmt vet \
+.PHONY: help build build-cross run test test-race test-component race lint lint-fix fmt vet \
         tidy mocks tools envs up down logs ps docker-build clean ci \
         proto proto-lint proto-breaking
 
@@ -66,12 +66,17 @@ build-cross: ## Кросс-сборка монолита: linux/darwin/windows (
 run: ## Запустить монолит локально: go run . (нужны db.env и Postgres)
 	$(GO) run .
 
-test: 
+test:
 	$(GO) test -v -count=1 ./... > test_output.log 2>&1 || { cat test_output.log; exit 1; }
 	@cat test_output.log
 
 test-race: ## Юнит-тесты под race-детектором (как в CI)
 	$(GO) test -race -count=1 ./...
+
+test-component:
+	@test -f db.env || $(MAKE) envs
+	$(DOCKER_COMPOSE) up -d postgres
+	$(GO) test -race -count=1 ./test/component
 
 race: ## Поднять стенд с race-детектором (docker-compose.race.yaml)
 	@$(DOCKER_COMPOSE) down --remove-orphans >/dev/null 2>&1 || true

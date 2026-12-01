@@ -19,13 +19,12 @@ import (
 const measurementTimeout = 15 * time.Second
 
 type measurementBuffer struct {
-	packets  []*models.Packet
+	packets  []*telemetryv1.Packet
 	deadline time.Time
 }
 
 type PendingMessage struct {
 	Type      handlers.Message
-	Message   string // сырая строка семейств, ещё не переведённых на канон (START_MEASUREMENT)
 	Timestamp time.Time
 }
 
@@ -46,7 +45,7 @@ var pendingOrder = []string{
 
 type DataService struct {
 	ctx                 context.Context
-	packetChan          chan *models.Packet
+	packetChan          chan *telemetryv1.Packet
 	Repo                Repository
 	mu                  sync.RWMutex
 	espConnector        *esp.ESPConnector
@@ -58,7 +57,7 @@ type DataService struct {
 func NewDataService(connector *esp.ESPConnector) *DataService {
 	service := &DataService{
 		ctx:             context.Background(),
-		packetChan:      make(chan *models.Packet, 100),
+		packetChan:      make(chan *telemetryv1.Packet, 100),
 		Repo:            nil,
 		espConnector:    connector,
 		clients:         make(map[net.Conn]struct{}),
@@ -82,17 +81,17 @@ func (s *DataService) GetChannelUsage() float64 {
 	return float64(current) / float64(capacity) * 100
 }
 
-func (s *DataService) ProcessPacketData(packet models.Packet) error {
-	if packet.PacketNum < 1 || packet.PacketNum > 10 {
-		log.Printf("Invalid packet_num %d for measurement_id %d — packet dropped", packet.PacketNum, packet.MeasurementId)
+func (s *DataService) ProcessPacketData(packet *telemetryv1.Packet) error {
+	if packet.GetPacketNum() < 1 || packet.GetPacketNum() > 10 {
+		log.Printf("Invalid packet_num %d for measurement_id %d — packet dropped", packet.GetPacketNum(), packet.GetMeasurementId())
 		return nil
 	}
 	log.Printf("Processing packet: %v", packet)
 	select {
-	case s.packetChan <- &packet:
+	case s.packetChan <- packet:
 	default:
 		fmt.Printf("Channel full, saving data and starting channel drain: %+v\n", packet)
-		err := s.Repo.Save(context.WithoutCancel(s.ctx), &packet, s.espConnector.GetCurrentSession())
+		err := s.Repo.Save(context.WithoutCancel(s.ctx), handlers.PacketToModel(packet), s.espConnector.GetCurrentSession())
 		if err != nil {
 			log.Printf("Unexpected error while saving data: %v", err)
 		}
@@ -113,7 +112,7 @@ func (s *DataService) DrainDataChannel() error {
 		select {
 		case packet := <-s.packetChan:
 			drainCtx := context.WithoutCancel(s.ctx)
-			err := s.Repo.Save(drainCtx, packet, s.espConnector.GetCurrentSession())
+			err := s.Repo.Save(drainCtx, handlers.PacketToModel(packet), s.espConnector.GetCurrentSession())
 			if err != nil {
 				log.Printf("Error saving packet during drain: %v", err)
 			}
@@ -130,11 +129,11 @@ func (s *DataService) ProcessInterfaceSettingChange(params *telemetryv1.LoRaPara
 }
 
 func (s *DataService) processPackets() {
-	buffers := make(map[int]*measurementBuffer)
+	buffers := make(map[int64]*measurementBuffer)
 	ticker := time.NewTicker(time.Second)
 	defer ticker.Stop()
 	// Отмена контекста останавливает приём пакетов, но не запись уже
-	// принятых (AUDIT.md №6): Save не должен падать на context canceled.
+	// принятых. Save не должен падать на context canceled.
 	saveCtx := context.WithoutCancel(s.ctx)
 	for {
 		select {
@@ -144,16 +143,16 @@ func (s *DataService) processPackets() {
 			if !ok {
 				return
 			}
-			err := s.Repo.Save(saveCtx, packet, s.espConnector.GetCurrentSession())
+			err := s.Repo.Save(saveCtx, handlers.PacketToModel(packet), s.espConnector.GetCurrentSession())
 			if err != nil {
 				log.Printf("Error saving packet during processing: %v", err)
 			}
-			buf, exists := buffers[packet.MeasurementId]
+			buf, exists := buffers[packet.GetMeasurementId()]
 			if !exists {
-				buf = &measurementBuffer{packets: make([]*models.Packet, 10)}
-				buffers[packet.MeasurementId] = buf
+				buf = &measurementBuffer{packets: make([]*telemetryv1.Packet, 10)}
+				buffers[packet.GetMeasurementId()] = buf
 			}
-			buf.packets[packet.PacketNum-1] = packet
+			buf.packets[packet.GetPacketNum()-1] = packet
 			buf.deadline = time.Now().Add(measurementTimeout)
 			if isBufferFull(buf.packets) {
 				s.sendAverage(buf.packets)
@@ -170,13 +169,13 @@ func (s *DataService) processPackets() {
 	}
 }
 
-func (s *DataService) sendAverage(packets []*models.Packet) {
+func (s *DataService) sendAverage(packets []*telemetryv1.Packet) {
 	if avg := calculateAverage(packets); avg != nil {
-		s.SendPacketToClients(*avg)
+		s.SendPacketToClients(avg)
 	}
 }
 
-func isBufferFull(buffer []*models.Packet) bool {
+func isBufferFull(buffer []*telemetryv1.Packet) bool {
 	for i := 0; i < 10; i++ {
 		if buffer[i] == nil {
 			return false
@@ -185,10 +184,10 @@ func isBufferFull(buffer []*models.Packet) bool {
 	return true
 }
 
-func calculateAverage(packets []*models.Packet) *models.Packet {
+func calculateAverage(packets []*telemetryv1.Packet) *telemetryv1.Packet {
 	var sumRSSI, sumLat, sumLon, sumSNRL float64
 	var sumHdop float32
-	var last *models.Packet
+	var last *telemetryv1.Packet
 	count := 0
 
 	for _, p := range packets {
@@ -197,27 +196,27 @@ func calculateAverage(packets []*models.Packet) *models.Packet {
 		}
 		count++
 		last = p
-		sumRSSI += p.RSSI
-		sumSNRL += p.SNRL
-		sumLat += p.Coordinate.Latitude
-		sumLon += p.Coordinate.Longitude
-		sumHdop += p.Hdop
+		sumRSSI += p.GetRssi()
+		sumSNRL += p.GetSnr()
+		sumLat += p.GetCoordinate().GetLatitude()
+		sumLon += p.GetCoordinate().GetLongitude()
+		sumHdop += p.GetHdop()
 	}
 	if count == 0 {
 		return nil
 	}
 
-	return &models.Packet{
-		MeasurementId: last.MeasurementId,
+	return &telemetryv1.Packet{
+		MeasurementId: last.GetMeasurementId(),
 		PacketNum:     0,
-		RSSI:          sumRSSI / float64(count),
-		SNRL:          sumSNRL / float64(count),
-		Coordinate: models.Coordinate{
+		Rssi:          sumRSSI / float64(count),
+		Snr:           sumSNRL / float64(count),
+		Coordinate: &telemetryv1.Coordinate{
 			Latitude:  sumLat / float64(count),
 			Longitude: sumLon / float64(count),
 		},
 		Hdop:      sumHdop / float32(count),
-		Timestamp: last.Timestamp,
+		Timestamp: last.GetTimestamp(),
 	}
 }
 
@@ -234,11 +233,11 @@ func (s *DataService) processPendingMessages() {
 		case "SET_SETTINGS":
 			err = s.ProcessInterfaceSettingChange(pending.Type.(handlers.SetSettingsMessage).Params.GetParams())
 		case "START_MEASUREMENT":
-			var msg handlers.Message
-			msg, err = handlers.ParseClientMessage(pending.Message)
-			if start, ok := msg.(handlers.StartMeasurementMessage); err == nil && ok {
-				err = s.espConnector.SendCommand("START_MEASUREMENT", start.SessionId)
+			start, ok := pending.Type.(handlers.StartMeasurementMessage)
+			if !ok {
+				continue
 			}
+			err = s.espConnector.SendCommand("START_MEASUREMENT", start.SessionId)
 		}
 		if err != nil {
 			log.Printf("Error processing pending %s: %v", family, err)
@@ -322,8 +321,8 @@ func (s *DataService) Broadcast(msg string) error {
 	return errors.Join(errs...)
 }
 
-func (s *DataService) SendPacketToClients(packet models.Packet) {
-	message := fmt.Sprintf("MEASUREMENT: [%s, %f, %f, %f, %f, %f]", packet.Timestamp.Format(models.TimeLayout), packet.RSSI, packet.SNRL, packet.Hdop, packet.Coordinate.Latitude, packet.Coordinate.Longitude)
+func (s *DataService) SendPacketToClients(packet *telemetryv1.Packet) {
+	message := fmt.Sprintf("MEASUREMENT: [%s, %f, %f, %f, %f, %f]", packet.GetTimestamp().AsTime().Format(models.TimeLayout), packet.GetRssi(), packet.GetSnr(), packet.GetHdop(), packet.GetCoordinate().GetLatitude(), packet.GetCoordinate().GetLongitude())
 	if err := s.Broadcast(message); err != nil {
 		log.Printf("Error sending message to client: %v", err)
 		return
@@ -331,13 +330,12 @@ func (s *DataService) SendPacketToClients(packet models.Packet) {
 	log.Printf("Message %s sent to clients", message)
 }
 
-func (s *DataService) AddPendingMessage(message string, messageType core.Message) {
+func (s *DataService) AddPendingMessage(messageType core.Message) {
 	s.pendingMessagesLock.Lock()
 	defer s.pendingMessagesLock.Unlock()
 
 	msg := &PendingMessage{
 		Type:      messageType,
-		Message:   message,
 		Timestamp: time.Now(),
 	}
 
@@ -384,7 +382,7 @@ func (s *DataService) GetAllSessionMeasurements(ctx context.Context, sessionId i
 
 func (s *DataService) SendSessionPackets(sessionId int, packets []models.Packet) error {
 	for _, packet := range packets {
-		s.SendPacketToClients(packet)
+		s.SendPacketToClients(handlers.PacketFromModel(packet))
 	}
 	return nil
 }

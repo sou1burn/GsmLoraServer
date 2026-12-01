@@ -5,22 +5,23 @@ import (
 	"errors"
 	"fmt"
 	"log"
-	"regexp"
 	"strconv"
 	"strings"
 	"time"
+
+	"google.golang.org/protobuf/types/known/timestamppb"
 
 	telemetryv1 "github.com/sou1burn/GsmLoraServer/api/proto/telemetry/v1"
 	"github.com/sou1burn/GsmLoraServer/internal/models"
 )
 
-func ParsePacketData(response string) (models.Packet, error) {
+func ParsePacketData(response string) (*telemetryv1.Packet, error) {
 	var raw struct {
 		models.Packet
 		Timestamp string `json:"timestamp"`
 	}
 	if err := json.Unmarshal([]byte(response), &raw); err != nil {
-		return models.Packet{}, err
+		return nil, err
 	}
 	packet := raw.Packet
 	packet.Timestamp = time.Now().UTC().Truncate(time.Millisecond)
@@ -32,7 +33,37 @@ func ParsePacketData(response string) (models.Packet, error) {
 			packet.Timestamp = ts.UTC()
 		}
 	}
-	return packet, nil
+	return PacketFromModel(packet), nil
+}
+
+func PacketToModel(p *telemetryv1.Packet) *models.Packet {
+	return &models.Packet{
+		MeasurementId: int(p.GetMeasurementId()),
+		PacketNum:     int(p.GetPacketNum()),
+		RSSI:          p.GetRssi(),
+		SNRL:          p.GetSnr(),
+		Coordinate: models.Coordinate{
+			Latitude:  p.GetCoordinate().GetLatitude(),
+			Longitude: p.GetCoordinate().GetLongitude(),
+		},
+		Hdop:      p.GetHdop(),
+		Timestamp: p.GetTimestamp().AsTime(),
+	}
+}
+
+func PacketFromModel(m models.Packet) *telemetryv1.Packet {
+	return &telemetryv1.Packet{
+		MeasurementId: int64(m.MeasurementId),
+		PacketNum:     int32(m.PacketNum),
+		Rssi:          m.RSSI,
+		Snr:           m.SNRL,
+		Coordinate: &telemetryv1.Coordinate{
+			Latitude:  m.Coordinate.Latitude,
+			Longitude: m.Coordinate.Longitude,
+		},
+		Hdop:      m.Hdop,
+		Timestamp: timestamppb.New(m.Timestamp),
+	}
 }
 
 type Message interface {
@@ -50,7 +81,18 @@ type StartMeasurementMessage struct {
 type GetMeasurementSessionsMessage struct{}
 
 type AddSessionMessage struct {
-	Session models.Session
+	Command *telemetryv1.AddSession
+	Count   int
+}
+
+func (m AddSessionMessage) ToModel() models.Session {
+	return models.Session{
+		Id:        int(m.Command.GetId()),
+		Name:      m.Command.GetName(),
+		StartTime: m.Command.GetStartTime().AsTime().Format(time.RFC3339Nano),
+		EndTime:   m.Command.GetEndTime().AsTime().Format(time.RFC3339Nano),
+		Count:     m.Count,
+	}
 }
 
 type RemoveSessionMessage struct {
@@ -58,16 +100,14 @@ type RemoveSessionMessage struct {
 }
 
 type IncomingMeasurementMessage struct {
-	Data      models.Packet
+	Packet    *telemetryv1.Packet
 	SessionId int
 }
 
 type EspMessage struct{}
 
 type SettingsAckMessage struct {
-	Sf float32
-	Tx float32
-	Bw float32
+	Applied *telemetryv1.SettingsConfirmed
 }
 
 type AckMessage struct{}
@@ -76,13 +116,10 @@ type ErrMessage struct {
 	Error string
 }
 
-type MasterStatusMessage struct {
-	Status string
+type StatusChangedMessage struct {
+	Event *telemetryv1.DeviceStatusChanged
 }
 
-type SlaveStatusMessage struct {
-	Status string
-}
 type UnknownMessage struct{}
 
 func (m SetSettingsMessage) Type() string            { return "SET_SETTINGS" }
@@ -95,8 +132,7 @@ func (m EspMessage) Type() string                    { return "ESP_IDENTIFY" }
 func (m IncomingMeasurementMessage) Type() string    { return "ESP_MEASUREMENT" }
 func (m AckMessage) Type() string                    { return "ACK" }
 func (m ErrMessage) Type() string                    { return "ERROR" }
-func (m MasterStatusMessage) Type() string           { return "MASTER_STATUS" }
-func (m SlaveStatusMessage) Type() string            { return "SLAVE_STATUS" }
+func (m StatusChangedMessage) Type() string          { return "STATUS_CHANGED" }
 func (m SettingsAckMessage) Type() string            { return "SETTINGS_ACK" }
 
 func ParseClientMessage(message string) (Message, error) {
@@ -128,7 +164,7 @@ func ParseClientMessage(message string) (Message, error) {
 			log.Printf("error parsing ADD_SESSION: %v", err)
 			return nil, err
 		}
-		return AddSessionMessage{Session: session}, nil
+		return session, nil
 
 	} else if strings.HasPrefix(message, "REMOVE_SESSION") {
 		sessionId, err := ParseRemoveSessionMessage(message)
@@ -145,24 +181,13 @@ func ParseClientMessage(message string) (Message, error) {
 		return ParseIncomingMeasurement(message)
 
 	} else if strings.HasPrefix(message, "ACK: SSET") {
-		re := regexp.MustCompile(`SF([\d.]+),BW([\d.]+),TX([\d.]+)`)
-		var sf, tx, bw float64
-		var err error
-		matches := re.FindStringSubmatch(message)
-		if len(matches) < 4 {
-			return nil, fmt.Errorf("не удалось найти настройки в строке: %s", message)
+		var sf, bw, tx float32
+		_, err := fmt.Sscanf(message, "ACK: SSET SF%f,BW%f,TX%f", &sf, &bw, &tx)
+		if err != nil {
+			return nil, fmt.Errorf("error parsing ACK: SSET: %w", err)
 		}
-		if sf, err = strconv.ParseFloat(matches[1], 32); err != nil {
-			return nil, fmt.Errorf("ошибка парсинга SF: %w", err)
-		}
-		if bw, err = strconv.ParseFloat(matches[2], 32); err != nil {
-			return nil, fmt.Errorf("ошибка парсинга BW: %w", err)
-		}
-		if tx, err = strconv.ParseFloat(matches[3], 32); err != nil {
-			return nil, fmt.Errorf("ошибка парсинга TX: %w", err)
-		}
-		return SettingsAckMessage{Sf: float32(sf), Bw: float32(bw), Tx: float32(tx)}, nil
-
+		return SettingsAckMessage{Applied: &telemetryv1.SettingsConfirmed{
+			Applied: &telemetryv1.LoRaParams{Sf: sf, Tx: tx, Bw: bw}}}, nil
 	} else if strings.HasPrefix(message, "ACK") {
 		return AckMessage{}, nil
 
@@ -170,27 +195,31 @@ func ParseClientMessage(message string) (Message, error) {
 		return ErrMessage{Error: message}, nil
 
 	} else if strings.Contains(message, "MASTER_STATUS") {
-		status := strings.TrimPrefix(message, "MASTER_STATUS ")
-
-		return MasterStatusMessage{status}, nil
+		return statusChanged("MASTER_STATUS ", telemetryv1.DeviceKind_DEVICE_KIND_MASTER, message), nil
 
 	} else if strings.Contains(message, "SLAVE_STATUS") {
-		status := strings.TrimPrefix(message, "SLAVE_STATUS ")
-
-		return SlaveStatusMessage{status}, nil
+		return statusChanged("SLAVE_STATUS ", telemetryv1.DeviceKind_DEVICE_KIND_SLAVE, message), nil
 	}
 
 	return UnknownMessage{}, nil
 }
 
-func ParseSession(data string) (models.Session, error) {
+func statusChanged(prefix string, device telemetryv1.DeviceKind, message string) StatusChangedMessage {
+	status := telemetryv1.DeviceStatus_DEVICE_STATUS_DISCONNECTED
+	if strings.TrimPrefix(message, prefix) == "ISALIVE" {
+		status = telemetryv1.DeviceStatus_DEVICE_STATUS_CONNECTED
+	}
+	return StatusChangedMessage{Event: &telemetryv1.DeviceStatusChanged{Device: device, Status: status}}
+}
+
+func ParseSession(data string) (AddSessionMessage, error) {
 	cleaned := strings.TrimPrefix(data, "ADD_SESSION: ")
 	cleaned = strings.Trim(strings.TrimSpace(cleaned), "[]")
 
 	parts := strings.Split(cleaned, ",")
 	if len(parts) != 5 {
 		log.Printf("Error parsing session: %v, got len: %v", data, len(parts))
-		return models.Session{}, errors.New("invalid session format")
+		return AddSessionMessage{}, errors.New("invalid session format")
 	}
 	for i := range parts {
 		parts[i] = strings.TrimSpace(parts[i])
@@ -198,19 +227,37 @@ func ParseSession(data string) (models.Session, error) {
 
 	sessionID, err := strconv.Atoi(parts[0])
 	if err != nil {
-		return models.Session{}, fmt.Errorf("invalid session id: %w", err)
+		return AddSessionMessage{}, fmt.Errorf("invalid session id: %w", err)
 	}
 	count, err := strconv.Atoi(parts[4])
 	if err != nil {
-		return models.Session{}, fmt.Errorf("invalid points: %w", err)
+		return AddSessionMessage{}, fmt.Errorf("invalid points: %w", err)
 	}
-	return models.Session{
-		Id:        sessionID,
-		Name:      parts[1],
-		StartTime: parts[2],
-		EndTime:   parts[3],
-		Count:     count,
+	startTime, err := parseSessionTime(parts[2])
+	if err != nil {
+		return AddSessionMessage{}, fmt.Errorf("invalid start_time: %w", err)
+	}
+	endTime, err := parseSessionTime(parts[3])
+	if err != nil {
+		return AddSessionMessage{}, fmt.Errorf("invalid end_time: %w", err)
+	}
+	return AddSessionMessage{
+		Command: &telemetryv1.AddSession{
+			Id:        int64(sessionID),
+			Name:      parts[1],
+			StartTime: timestamppb.New(startTime),
+			EndTime:   timestamppb.New(endTime),
+		},
+		Count: count,
 	}, nil
+}
+
+func parseSessionTime(value string) (time.Time, error) {
+	ts, err := time.Parse(time.RFC3339Nano, value)
+	if err != nil {
+		return time.Time{}, fmt.Errorf("%q: expected RFC3339 with timezone", value)
+	}
+	return ts.UTC(), nil
 }
 
 func ParseRemoveSessionMessage(message string) (int, error) {
@@ -233,5 +280,5 @@ func ParseIncomingMeasurement(message string) (IncomingMeasurementMessage, error
 	if err != nil {
 		return IncomingMeasurementMessage{}, fmt.Errorf("error parsing incoming measurement: %w", err)
 	}
-	return IncomingMeasurementMessage{Data: data}, nil
+	return IncomingMeasurementMessage{Packet: data}, nil
 }
