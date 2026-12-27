@@ -123,6 +123,7 @@ func (x *ExecuteCommandRequest) GetCommand() *ClientCommand {
 type ExecuteCommandResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Status        ExecuteStatus          `protobuf:"varint,1,opt,name=status,proto3,enum=telemetry.v1.ExecuteStatus" json:"status,omitempty"`
+	Message       string                 `protobuf:"bytes,2,opt,name=message,proto3" json:"message,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -162,6 +163,13 @@ func (x *ExecuteCommandResponse) GetStatus() ExecuteStatus {
 		return x.Status
 	}
 	return ExecuteStatus_EXECUTE_STATUS_UNSPECIFIED
+}
+
+func (x *ExecuteCommandResponse) GetMessage() string {
+	if x != nil {
+		return x.Message
+	}
+	return ""
 }
 
 type GetSessionsRequest struct {
@@ -579,9 +587,10 @@ const file_telemetry_v1_ingestion_proto_rawDesc = "" +
 	"\n" +
 	"\x1ctelemetry/v1/ingestion.proto\x12\ftelemetry.v1\x1a\x19telemetry/v1/client.proto\x1a\x18telemetry/v1/types.proto\"N\n" +
 	"\x15ExecuteCommandRequest\x125\n" +
-	"\acommand\x18\x01 \x01(\v2\x1b.telemetry.v1.ClientCommandR\acommand\"M\n" +
+	"\acommand\x18\x01 \x01(\v2\x1b.telemetry.v1.ClientCommandR\acommand\"g\n" +
 	"\x16ExecuteCommandResponse\x123\n" +
-	"\x06status\x18\x01 \x01(\x0e2\x1b.telemetry.v1.ExecuteStatusR\x06status\"\x14\n" +
+	"\x06status\x18\x01 \x01(\x0e2\x1b.telemetry.v1.ExecuteStatusR\x06status\x12\x18\n" +
+	"\amessage\x18\x02 \x01(\tR\amessage\"\x14\n" +
 	"\x12GetSessionsRequest\"S\n" +
 	"\x13GetSessionsResponse\x12<\n" +
 	"\fsession_list\x18\x01 \x01(\v2\x19.telemetry.v1.SessionListR\vsessionList\"N\n" +

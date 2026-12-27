@@ -259,11 +259,11 @@ func ParseSession(data string) (AddSessionMessage, error) {
 		parts[i] = strings.TrimSpace(parts[i])
 	}
 
-	sessionID, err := strconv.Atoi(parts[0])
+	sessionID, err := strconv.ParseInt(parts[0], 10, 64)
 	if err != nil {
 		return AddSessionMessage{}, fmt.Errorf("invalid session id: %w", err)
 	}
-	count, err := strconv.Atoi(parts[4])
+	count, err := strconv.ParseInt(parts[4], 10, 32)
 	if err != nil {
 		return AddSessionMessage{}, fmt.Errorf("invalid points: %w", err)
 	}
@@ -277,7 +277,7 @@ func ParseSession(data string) (AddSessionMessage, error) {
 	}
 	return AddSessionMessage{
 		Command: &telemetryv1.AddSession{
-			Id:        int64(sessionID),
+			Id:        sessionID,
 			Name:      parts[1],
 			StartTime: timestamppb.New(startTime),
 			EndTime:   timestamppb.New(endTime),
