@@ -75,14 +75,13 @@ type SetSettingsMessage struct {
 }
 
 type StartMeasurementMessage struct {
-	SessionId int
+	SessionId int64
 }
 
 type GetMeasurementSessionsMessage struct{}
 
 type AddSessionMessage struct {
 	Command *telemetryv1.AddSession
-	Count   int
 }
 
 func (m AddSessionMessage) ToModel() models.Session {
@@ -91,12 +90,12 @@ func (m AddSessionMessage) ToModel() models.Session {
 		Name:      m.Command.GetName(),
 		StartTime: m.Command.GetStartTime().AsTime().Format(time.RFC3339Nano),
 		EndTime:   m.Command.GetEndTime().AsTime().Format(time.RFC3339Nano),
-		Count:     m.Count,
+		Count:     int(m.Command.GetCount()),
 	}
 }
 
 type RemoveSessionMessage struct {
-	SessionId int
+	SessionId int64
 }
 
 type IncomingMeasurementMessage struct {
@@ -148,7 +147,7 @@ func ParseClientMessage(message string) (Message, error) {
 
 	} else if strings.HasPrefix(message, "START_MEASUREMENT") {
 		cleaned := strings.TrimPrefix(message, "START_MEASUREMENT: ")
-		sessionId, err := strconv.Atoi(strings.TrimSpace(cleaned))
+		sessionId, err := strconv.ParseInt(strings.TrimSpace(cleaned), 0, 64)
 		if err != nil {
 			return nil, fmt.Errorf("error parsing START_MEASUREMENT: %w", err)
 		}
@@ -204,6 +203,41 @@ func ParseClientMessage(message string) (Message, error) {
 	return UnknownMessage{}, nil
 }
 
+func ToClientCommand(m Message) (*telemetryv1.ClientCommand, error) {
+	switch msg := m.(type) {
+	case SetSettingsMessage:
+		return &telemetryv1.ClientCommand{Payload: &telemetryv1.ClientCommand_SetSettings{SetSettings: msg.Params}}, nil
+	case StartMeasurementMessage:
+		return &telemetryv1.ClientCommand{Payload: &telemetryv1.ClientCommand_StartMeasurement{
+			StartMeasurement: &telemetryv1.StartMeasurement{SessionId: msg.SessionId}}}, nil
+	case GetMeasurementSessionsMessage:
+		return &telemetryv1.ClientCommand{Payload: &telemetryv1.ClientCommand_GetMeasurementSessions{
+			GetMeasurementSessions: &telemetryv1.GetMeasurementSessions{}}}, nil
+	case AddSessionMessage:
+		return &telemetryv1.ClientCommand{Payload: &telemetryv1.ClientCommand_AddSession{AddSession: msg.Command}}, nil
+	case RemoveSessionMessage:
+		return &telemetryv1.ClientCommand{Payload: &telemetryv1.ClientCommand_RemoveSession{
+			RemoveSession: &telemetryv1.RemoveSession{SessionId: msg.SessionId}}}, nil
+	}
+	return nil, fmt.Errorf("%T is not a client command", m)
+}
+
+func FromClientCommand(cmd *telemetryv1.ClientCommand) (Message, error) {
+	switch p := cmd.GetPayload().(type) {
+	case *telemetryv1.ClientCommand_SetSettings:
+		return SetSettingsMessage{Params: p.SetSettings}, nil
+	case *telemetryv1.ClientCommand_StartMeasurement:
+		return StartMeasurementMessage{SessionId: p.StartMeasurement.GetSessionId()}, nil
+	case *telemetryv1.ClientCommand_GetMeasurementSessions:
+		return GetMeasurementSessionsMessage{}, nil
+	case *telemetryv1.ClientCommand_AddSession:
+		return AddSessionMessage{Command: p.AddSession}, nil
+	case *telemetryv1.ClientCommand_RemoveSession:
+		return RemoveSessionMessage{SessionId: p.RemoveSession.GetSessionId()}, nil
+	}
+	return nil, fmt.Errorf("empty ClientCommand payload")
+}
+
 func statusChanged(prefix string, device telemetryv1.DeviceKind, message string) StatusChangedMessage {
 	status := telemetryv1.DeviceStatus_DEVICE_STATUS_DISCONNECTED
 	if strings.TrimPrefix(message, prefix) == "ISALIVE" {
@@ -247,8 +281,8 @@ func ParseSession(data string) (AddSessionMessage, error) {
 			Name:      parts[1],
 			StartTime: timestamppb.New(startTime),
 			EndTime:   timestamppb.New(endTime),
+			Count:     int32(count),
 		},
-		Count: count,
 	}, nil
 }
 
@@ -260,10 +294,10 @@ func parseSessionTime(value string) (time.Time, error) {
 	return ts.UTC(), nil
 }
 
-func ParseRemoveSessionMessage(message string) (int, error) {
+func ParseRemoveSessionMessage(message string) (int64, error) {
 	cleaned := strings.TrimPrefix(message, "REMOVE_SESSION: ")
 
-	sessionID, err := strconv.Atoi(strings.TrimSpace(cleaned))
+	sessionID, err := strconv.ParseInt(strings.TrimSpace(cleaned), 0, 64)
 	if err != nil {
 		return 0, fmt.Errorf("invalid session ID: %w", err)
 	}

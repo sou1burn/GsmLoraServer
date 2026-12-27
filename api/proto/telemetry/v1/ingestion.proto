@@ -7,9 +7,6 @@ import "telemetry/v1/types.proto";
 
 option go_package = "github.com/sou1burn/GsmLoraServer/api/proto/telemetry/v1;telemetryv1";
 
-// Сервис приёма телеметрии. Реализация — cmd/ingestion (этап 1),
-// единственный клиент — cmd/api.
-//
 // Конверты ClientCommand/ServerToClient — канонические типы домена,
 // RPC-обёртки — транспортный слой вокруг них.
 service IngestionService {
@@ -17,7 +14,7 @@ service IngestionService {
   // конверта ClientCommand (ребро клиент-TCP остаётся текстовым).
   rpc ExecuteCommand(ExecuteCommandRequest) returns (ExecuteCommandResponse);
 
-  // Чтения и CRUD сессий. Владелец БД на этапе 1 — ingestion.
+  // Чтения и CRUD сессий.
   rpc GetSessions(GetSessionsRequest) returns (GetSessionsResponse);
   rpc AddSession(AddSessionRequest) returns (AddSessionResponse);
   rpc RemoveSession(RemoveSessionRequest) returns (RemoveSessionResponse);
@@ -29,14 +26,13 @@ service IngestionService {
   rpc SubscribeEvents(SubscribeEventsRequest) returns (stream SubscribeEventsResponse);
 }
 
-// --- ExecuteCommand: конверт + результат -------------------------------
-
 message ExecuteCommandRequest {
   ClientCommand command = 1;
 }
 
 message ExecuteCommandResponse {
   ExecuteStatus status = 1;
+  string message = 2;
 }
 
 enum ExecuteStatus {
@@ -45,11 +41,9 @@ enum ExecuteStatus {
   EXECUTE_STATUS_ACCEPTED = 1;
   // ESP offline: команда положена в pending и уйдёт при подключении
   EXECUTE_STATUS_PENDING_ESP_OFFLINE = 2;
-  // Отказ: невалидные параметры, «настройки уже заданы» (ALREADY_SET) и т.п.
+  // Отказ: невалидные параметры, «настройки уже заданы» (ALREADY_SET)
   EXECUTE_STATUS_REJECTED = 3;
 }
-
-// --- Сессии ------------------------------------------------------------
 
 message GetSessionsRequest {}
 
@@ -70,8 +64,6 @@ message RemoveSessionRequest {
 }
 
 message RemoveSessionResponse {}
-
-// --- Пакеты и события ---------------------------------------------------
 
 message GetPacketsRequest {
   // 0 — «последняя сессия».

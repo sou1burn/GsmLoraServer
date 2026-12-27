@@ -132,7 +132,7 @@ func TestHandleRemoveSession_Success(t *testing.T) {
 	conn := newMockConn()
 
 	handler.EXPECT().
-		RemoveSession(gomock.Any(), 1).
+		RemoveSession(gomock.Any(), int64(1)).
 		Times(1).
 		Return(nil)
 

@@ -12,7 +12,7 @@ const benchMeasurement = `MEASUREMENT: {"id":1,"packet_number":3,"rssi":-75.5,"s
 
 func BenchmarkParseMeasurement(b *testing.B) {
 	b.ReportAllocs()
-	for i := 0; i < b.N; i++ {
+	for b.Loop() {
 		if _, err := handlers.ParseIncomingMeasurement(benchMeasurement); err != nil {
 			b.Fatal(err)
 		}

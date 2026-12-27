@@ -63,7 +63,7 @@ func (mr *MockConnectorMockRecorder) IsConnected() *gomock.Call {
 }
 
 // SendCommand mocks base method.
-func (m *MockConnector) SendCommand(command string, sessionId int) error {
+func (m *MockConnector) SendCommand(command string, sessionId int64) error {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "SendCommand", command, sessionId)
 	ret0, _ := ret[0].(error)

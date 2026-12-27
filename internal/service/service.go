@@ -29,13 +29,13 @@ type PendingMessage struct {
 }
 
 type Repository interface {
-	Save(ctx context.Context, packet *models.Packet, sessionId int) error
+	Save(ctx context.Context, packet *models.Packet, sessionId int64) error
 	SaveSession(ctx context.Context, session models.Session) error
-	RemoveSession(ctx context.Context, sessionId int) error
+	RemoveSession(ctx context.Context, sessionId int64) error
 	GetAllSessions(ctx context.Context) ([]models.Session, error)
-	FindBySession(ctx context.Context, sessionId int) ([]models.Packet, error)
-	SessionHasPackets(ctx context.Context, sessionId int) (bool, error)
-	AddSettingsToSession(ctx context.Context, sessionId int, sf, tx, bw float32) (written bool, err error)
+	FindBySession(ctx context.Context, sessionId int64) ([]models.Packet, error)
+	SessionHasPackets(ctx context.Context, sessionId int64) (bool, error)
+	AddSettingsToSession(ctx context.Context, sessionId int64, sf, tx, bw float32) (written bool, err error)
 }
 
 var pendingOrder = []string{
@@ -280,7 +280,7 @@ func (s *DataService) SaveSession(ctx context.Context, session models.Session) e
 	return nil
 }
 
-func (s *DataService) RemoveSession(ctx context.Context, sessionId int) error {
+func (s *DataService) RemoveSession(ctx context.Context, sessionId int64) error {
 	err := s.Repo.RemoveSession(ctx, sessionId)
 	if err != nil {
 		log.Printf("Error removing session: %v", err)
@@ -370,7 +370,7 @@ func (s *DataService) PendingTick() {
 	s.processPendingMessages()
 }
 
-func (s *DataService) GetAllSessionMeasurements(ctx context.Context, sessionId int) ([]models.Packet, error) {
+func (s *DataService) GetAllSessionMeasurements(ctx context.Context, sessionId int64) ([]models.Packet, error) {
 	packets, err := s.Repo.FindBySession(ctx, sessionId)
 	if err != nil {
 		log.Printf("Error getting all measurements for session: %v", err)
@@ -380,7 +380,7 @@ func (s *DataService) GetAllSessionMeasurements(ctx context.Context, sessionId i
 	return packets, nil
 }
 
-func (s *DataService) SendSessionPackets(sessionId int, packets []models.Packet) error {
+func (s *DataService) SendSessionPackets(sessionId int64, packets []models.Packet) error {
 	for _, packet := range packets {
 		s.SendPacketToClients(handlers.PacketFromModel(packet))
 	}

@@ -234,7 +234,7 @@ func (s *Server) HandleSetSettings(conn net.Conn, params *telemetryv1.LoRaParams
 	}
 }
 
-func (s *Server) handleStartMeasurement(ctx context.Context, conn net.Conn, sessionId int) {
+func (s *Server) handleStartMeasurement(ctx context.Context, conn net.Conn, sessionId int64) {
 	if err := s.connector.SendCommand("START_MEASUREMENT", sessionId); err != nil {
 		log.Printf("Error processing interface request: %v", err)
 		s.replyError(conn, err)
@@ -303,7 +303,7 @@ func (s *Server) HandleAddSession(ctx context.Context, conn net.Conn, session mo
 	log.Printf("Session saved: %v", session)
 }
 
-func (s *Server) HandleRemoveSession(ctx context.Context, conn net.Conn, sessionId int) {
+func (s *Server) HandleRemoveSession(ctx context.Context, conn net.Conn, sessionId int64) {
 	err := s.measurementHandler.RemoveSession(ctx, sessionId)
 	if err != nil {
 		log.Printf("Error removing session: %v", err)

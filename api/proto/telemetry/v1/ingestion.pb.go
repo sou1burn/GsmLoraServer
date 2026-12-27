@@ -29,7 +29,7 @@ const (
 	ExecuteStatus_EXECUTE_STATUS_ACCEPTED ExecuteStatus = 1
 	// ESP offline: команда положена в pending и уйдёт при подключении
 	ExecuteStatus_EXECUTE_STATUS_PENDING_ESP_OFFLINE ExecuteStatus = 2
-	// Отказ: невалидные параметры, «настройки уже заданы» (ALREADY_SET) и т.п.
+	// Отказ: невалидные параметры, «настройки уже заданы» (ALREADY_SET)
 	ExecuteStatus_EXECUTE_STATUS_REJECTED ExecuteStatus = 3
 )
 
