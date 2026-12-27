@@ -14,7 +14,7 @@ type ESPConnector struct {
 	Conn           net.Conn
 	isConnected    bool
 	mutex          sync.RWMutex
-	CurrentSession int
+	CurrentSession int64
 }
 
 func (e *ESPConnector) GetConn() net.Conn {
@@ -35,7 +35,7 @@ func (e *ESPConnector) SetConnected(connected bool) {
 	e.isConnected = connected
 }
 
-func (e *ESPConnector) GetCurrentSession() int {
+func (e *ESPConnector) GetCurrentSession() int64 {
 	e.mutex.RLock()
 	defer e.mutex.RUnlock()
 	return e.CurrentSession
@@ -47,7 +47,7 @@ func NewESPConnector() *ESPConnector {
 	}
 }
 
-func (e *ESPConnector) SendCommand(command string, sessionId int) error {
+func (e *ESPConnector) SendCommand(command string, sessionId int64) error {
 	e.mutex.Lock()
 	defer e.mutex.Unlock()
 

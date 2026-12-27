@@ -76,7 +76,7 @@ func Migrate(ctx context.Context, db *sql.DB) error {
 	return nil
 }
 
-func (r *Repo) Save(ctx context.Context, packet *models.Packet, sessionId int) error {
+func (r *Repo) Save(ctx context.Context, packet *models.Packet, sessionId int64) error {
 	if sessionId == 0 {
 		return errors.New("failed to save packet: session is not set (START_MEASUREMENT not received)")
 	}
@@ -117,7 +117,7 @@ func (r *Repo) SaveSession(ctx context.Context, session models.Session) error {
 	return err
 }
 
-func (r *Repo) RemoveSession(ctx context.Context, sessionId int) error {
+func (r *Repo) RemoveSession(ctx context.Context, sessionId int64) error {
 	_, err := r.db.ExecContext(ctx, "DELETE FROM sessions WHERE id = $1", sessionId)
 	if err != nil {
 		return fmt.Errorf("failed to delete session: %w", err)
@@ -161,7 +161,7 @@ func (r *Repo) GetAllSessions(ctx context.Context) ([]models.Session, error) {
 	return sessions, nil
 }
 
-func (r *Repo) FindBySession(ctx context.Context, sessionId int) ([]models.Packet, error) {
+func (r *Repo) FindBySession(ctx context.Context, sessionId int64) ([]models.Packet, error) {
 	rows, err := r.db.QueryContext(ctx, `
         SELECT
             measurement_id,
@@ -214,7 +214,7 @@ func (r *Repo) FindBySession(ctx context.Context, sessionId int) ([]models.Packe
 	return packets, nil
 }
 
-func (r *Repo) AddSettingsToSession(ctx context.Context, sessionId int, sf, tx, bw float32) (bool, error) {
+func (r *Repo) AddSettingsToSession(ctx context.Context, sessionId int64, sf, tx, bw float32) (bool, error) {
 	res, err := r.db.ExecContext(ctx, `
 		UPDATE sessions
 		SET sf = $2, tx = $3, bw = $4
@@ -232,7 +232,7 @@ func (r *Repo) AddSettingsToSession(ctx context.Context, sessionId int, sf, tx, 
 	return rows > 0, nil
 }
 
-func (r *Repo) SessionHasPackets(ctx context.Context, sessionId int) (bool, error) {
+func (r *Repo) SessionHasPackets(ctx context.Context, sessionId int64) (bool, error) {
 	var has bool
 	err := r.db.QueryRowContext(ctx,
 		`SELECT EXISTS (SELECT 1 FROM packets WHERE session_id = $1)`,

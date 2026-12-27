@@ -36,7 +36,7 @@ func (m *MockRepository) EXPECT() *MockRepositoryMockRecorder {
 }
 
 // AddSettingsToSession mocks base method.
-func (m *MockRepository) AddSettingsToSession(ctx context.Context, sessionId int, sf, tx, bw float32) (bool, error) {
+func (m *MockRepository) AddSettingsToSession(ctx context.Context, sessionId int64, sf, tx, bw float32) (bool, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "AddSettingsToSession", ctx, sessionId, sf, tx, bw)
 	ret0, _ := ret[0].(bool)
@@ -51,7 +51,7 @@ func (mr *MockRepositoryMockRecorder) AddSettingsToSession(ctx, sessionId, sf, t
 }
 
 // FindBySession mocks base method.
-func (m *MockRepository) FindBySession(ctx context.Context, sessionId int) ([]models.Packet, error) {
+func (m *MockRepository) FindBySession(ctx context.Context, sessionId int64) ([]models.Packet, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "FindBySession", ctx, sessionId)
 	ret0, _ := ret[0].([]models.Packet)
@@ -81,7 +81,7 @@ func (mr *MockRepositoryMockRecorder) GetAllSessions(ctx interface{}) *gomock.Ca
 }
 
 // RemoveSession mocks base method.
-func (m *MockRepository) RemoveSession(ctx context.Context, sessionId int) error {
+func (m *MockRepository) RemoveSession(ctx context.Context, sessionId int64) error {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "RemoveSession", ctx, sessionId)
 	ret0, _ := ret[0].(error)
@@ -95,7 +95,7 @@ func (mr *MockRepositoryMockRecorder) RemoveSession(ctx, sessionId interface{}) 
 }
 
 // Save mocks base method.
-func (m *MockRepository) Save(ctx context.Context, packet *models.Packet, sessionId int) error {
+func (m *MockRepository) Save(ctx context.Context, packet *models.Packet, sessionId int64) error {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "Save", ctx, packet, sessionId)
 	ret0, _ := ret[0].(error)
@@ -123,7 +123,7 @@ func (mr *MockRepositoryMockRecorder) SaveSession(ctx, session interface{}) *gom
 }
 
 // SessionHasPackets mocks base method.
-func (m *MockRepository) SessionHasPackets(ctx context.Context, sessionId int) (bool, error) {
+func (m *MockRepository) SessionHasPackets(ctx context.Context, sessionId int64) (bool, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "SessionHasPackets", ctx, sessionId)
 	ret0, _ := ret[0].(bool)

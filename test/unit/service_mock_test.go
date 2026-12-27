@@ -67,7 +67,7 @@ func TestRemoveSession_RepoErrorPropagates(t *testing.T) {
 	svc, repo := newServiceWithMockRepo(t)
 	wantErr := errors.New("delete failed")
 
-	repo.EXPECT().RemoveSession(gomock.Any(), 7).Times(1).Return(wantErr)
+	repo.EXPECT().RemoveSession(gomock.Any(), int64(7)).Times(1).Return(wantErr)
 
 	if err := svc.RemoveSession(context.Background(), 7); !errors.Is(err, wantErr) {
 		t.Errorf("ожидали ошибку %v, получено %v", wantErr, err)

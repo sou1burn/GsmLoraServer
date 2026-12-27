@@ -114,7 +114,7 @@ func (mr *MockMeasurementHandlerMockRecorder) Broadcast(msg interface{}) *gomock
 }
 
 // GetAllSessionMeasurements mocks base method.
-func (m *MockMeasurementHandler) GetAllSessionMeasurements(ctx context.Context, sessionId int) ([]models.Packet, error) {
+func (m *MockMeasurementHandler) GetAllSessionMeasurements(ctx context.Context, sessionId int64) ([]models.Packet, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "GetAllSessionMeasurements", ctx, sessionId)
 	ret0, _ := ret[0].([]models.Packet)
@@ -184,7 +184,7 @@ func (mr *MockMeasurementHandlerMockRecorder) RemoveClient(conn interface{}) *go
 }
 
 // RemoveSession mocks base method.
-func (m *MockMeasurementHandler) RemoveSession(ctx context.Context, sessionId int) error {
+func (m *MockMeasurementHandler) RemoveSession(ctx context.Context, sessionId int64) error {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "RemoveSession", ctx, sessionId)
 	ret0, _ := ret[0].(error)
@@ -226,7 +226,7 @@ func (mr *MockMeasurementHandlerMockRecorder) SendAllSessions(conn, data interfa
 }
 
 // SendSessionPackets mocks base method.
-func (m *MockMeasurementHandler) SendSessionPackets(sessionId int, packets []models.Packet) error {
+func (m *MockMeasurementHandler) SendSessionPackets(sessionId int64, packets []models.Packet) error {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "SendSessionPackets", sessionId, packets)
 	ret0, _ := ret[0].(error)

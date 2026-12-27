@@ -22,39 +22,39 @@ type fakeSettings struct{ sf, tx, bw float32 }
 type fakeRepo struct {
 	mu               sync.Mutex
 	sessions         []models.Session
-	settings         map[int]fakeSettings
+	settings         map[int64]fakeSettings
 	packets          []models.Packet
-	packetsBySession map[int]int
+	packetsBySession map[int64]int
 }
 
 func newFakeRepo(sessions ...models.Session) *fakeRepo {
 	return &fakeRepo{
 		sessions:         sessions,
-		settings:         make(map[int]fakeSettings),
-		packetsBySession: make(map[int]int),
+		settings:         make(map[int64]fakeSettings),
+		packetsBySession: make(map[int64]int),
 	}
 }
 
-func (r *fakeRepo) sessionExists(id int) bool {
+func (r *fakeRepo) sessionExists(id int64) bool {
 	for _, s := range r.sessions {
-		if s.Id == id {
+		if int64(s.Id) == id {
 			return true
 		}
 	}
 	return false
 }
 
-func (r *fakeRepo) lastSessionId() int {
-	last := 0
+func (r *fakeRepo) lastSessionId() int64 {
+	last := int64(0)
 	for _, s := range r.sessions {
-		if s.Id > last {
-			last = s.Id
+		if int64(s.Id) > last {
+			last = int64(s.Id)
 		}
 	}
 	return last
 }
 
-func (r *fakeRepo) Save(_ context.Context, p *models.Packet, sessionId int) error {
+func (r *fakeRepo) Save(_ context.Context, p *models.Packet, sessionId int64) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if sessionId == 0 {
@@ -72,11 +72,11 @@ func (r *fakeRepo) SaveSession(_ context.Context, s models.Session) error {
 	return nil
 }
 
-func (r *fakeRepo) RemoveSession(_ context.Context, id int) error {
+func (r *fakeRepo) RemoveSession(_ context.Context, id int64) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	for i, s := range r.sessions {
-		if s.Id == id {
+		if int64(s.Id) == id {
 			r.sessions = append(r.sessions[:i], r.sessions[i+1:]...)
 			delete(r.settings, id)
 			delete(r.packetsBySession, id)
@@ -92,9 +92,9 @@ func (r *fakeRepo) GetAllSessions(context.Context) ([]models.Session, error) {
 	return append([]models.Session(nil), r.sessions...), nil
 }
 
-func (r *fakeRepo) FindBySession(context.Context, int) ([]models.Packet, error) { return nil, nil }
+func (r *fakeRepo) FindBySession(context.Context, int64) ([]models.Packet, error) { return nil, nil }
 
-func (r *fakeRepo) AddSettingsToSession(_ context.Context, sessionId int, sf, tx, bw float32) (bool, error) {
+func (r *fakeRepo) AddSettingsToSession(_ context.Context, sessionId int64, sf, tx, bw float32) (bool, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
@@ -108,7 +108,7 @@ func (r *fakeRepo) AddSettingsToSession(_ context.Context, sessionId int, sf, tx
 	return true, nil
 }
 
-func (r *fakeRepo) SessionHasPackets(_ context.Context, sessionId int) (bool, error) {
+func (r *fakeRepo) SessionHasPackets(_ context.Context, sessionId int64) (bool, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return r.packetsBySession[sessionId] > 0, nil

@@ -113,8 +113,8 @@ func TestParseClientMessage(t *testing.T) {
 					Name:      "test",
 					StartTime: timestamppb.New(time.Date(2023, 1, 1, 0, 0, 0, 0, time.UTC)),
 					EndTime:   timestamppb.New(time.Date(2023, 1, 1, 1, 0, 0, 0, time.UTC)),
+					Count:     10,
 				},
-				Count: 10,
 			},
 		},
 		{
@@ -227,7 +227,7 @@ func TestParseClientMessage(t *testing.T) {
 				}
 			case handlers.AddSessionMessage:
 				g, ok := got.(handlers.AddSessionMessage)
-				if !ok || !proto.Equal(g.Command, want.Command) || g.Count != want.Count {
+				if !ok || !proto.Equal(g.Command, want.Command) {
 					t.Errorf("got %+v, want %+v", g, want)
 				}
 			case handlers.RemoveSessionMessage:
@@ -334,7 +334,7 @@ func TestParseRemoveSessionMessage(t *testing.T) {
 	tests := []struct {
 		name    string
 		input   string
-		want    int
+		want    int64
 		wantErr bool
 	}{
 		{

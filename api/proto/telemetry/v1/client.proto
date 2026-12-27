@@ -45,6 +45,7 @@ message AddSession {
   string name = 2;
   google.protobuf.Timestamp start_time = 3;
   google.protobuf.Timestamp end_time = 4;
+  int32 count = 5;
 }
 
 message RemoveSession {
